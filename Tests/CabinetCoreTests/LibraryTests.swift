@@ -288,3 +288,74 @@ final class LibraryTests: XCTestCase {
         await fulfillment(of: [changed], timeout: 14)
     }
 }
+
+extension LibraryTests {
+    func testCouncilPublishRechecksEvidenceAndProtectsCurrentResults() async throws {
+        try writeManifest(["rom": "dist/moon.gbc"])
+        try cartridge().write(to: binary)
+        let snapshot = try await LibraryStore(root: vault).scan(roots: [game])
+        let build = try XCTUnwrap(snapshot.games.first?.builds.first)
+        let hash = build.sha256
+        let report = scratch.appendingPathComponent("batch.json")
+        let path = scratch.appendingPathComponent(hash + ".trace.json")
+        let trace: [String: Any] = [
+            "gameID": "moon", "sha256": hash, "emulator": "Test double", "frames": 20,
+            "captures": [["frame": 1, "rgb": hash], ["frame": 20, "rgb": hash]],
+            "inputs": [[1,""], [19,"a"]]
+        ]
+        let evidence = try JSONSerialization.data(withJSONObject: trace)
+        try evidence.write(to: path)
+        func batch(_ names: [String] = ["Feel", "Depth", "Replay"], outcome: String = "finished",
+                   digest: String? = nil, score: Int = 7, duplicate: Bool = false) throws {
+            let votes = names.map { ["judge": $0, "reason": "A test reason for \($0).", "score": score] as [String: Any] }
+            let review: [String: Any] = [
+                "gameID": "moon", "sha256": hash, "traceSHA256": digest ?? evidence.digest, "outcome": outcome,
+                "summary": "Fixture", "coverage": "Synthetic test", "votes": votes
+            ]
+            try JSONSerialization.data(withJSONObject: ["schemaVersion": 1, "reviews": duplicate ? [review, review] : [review]])
+                .write(to: report)
+        }
+        func publish() throws { try CouncilReport.publish(report, root: vault) }
+        try batch([], outcome: "partial")
+        try publish()
+        XCTAssertTrue(try XCTUnwrap(CouncilReport.load(root: vault).first).votes.isEmpty)
+        try batch()
+        try publish()
+        try publish()
+        XCTAssertEqual(try CouncilReport.load(root: vault).map(\.score), [7])
+        try batch(["Feel","Feel","Depth"])
+        XCTAssertThrowsError(try publish())
+        try batch(outcome: "partial")
+        XCTAssertThrowsError(try publish())
+        try batch([], outcome: "partial")
+        XCTAssertThrowsError(try publish())
+        try batch(score: 11)
+        XCTAssertThrowsError(try publish())
+        try batch(duplicate: true)
+        XCTAssertThrowsError(try publish())
+        try batch(score: 9)
+        try Data("bad trace".utf8).write(to: path)
+        XCTAssertThrowsError(try publish())
+        var bad = trace
+        bad["inputs"] = [[20, "rewind"]]
+        let altered = try JSONSerialization.data(withJSONObject: bad)
+        try altered.write(to: path)
+        try batch(digest: altered.digest)
+        XCTAssertThrowsError(try publish())
+        try batch(score: 9)
+        try evidence.write(to: path)
+        let prefs = vault.appendingPathComponent("preferences.json")
+        try Data(#"{"hidden":["moon"],"pinned":{}}"#.utf8).write(to: prefs)
+        XCTAssertTrue(try CouncilReport.candidates(root: vault).isEmpty)
+        XCTAssertThrowsError(try publish())
+        try Data(#"{"hidden":[],"pinned":{"moon":"missing"}}"#.utf8).write(to: prefs)
+        XCTAssertThrowsError(try publish())
+        try files.removeItem(at: prefs)
+        try cartridge(1).write(to: build.rom)
+        XCTAssertThrowsError(try publish())
+        XCTAssertEqual(try CouncilReport.load(root: vault).map(\.score), [7])
+        let redirect = scratch.appendingPathComponent("redirect")
+        try files.createSymbolicLink(at: redirect, withDestinationURL: report)
+        XCTAssertThrowsError(try CouncilReport.read(redirect))
+    }
+}
