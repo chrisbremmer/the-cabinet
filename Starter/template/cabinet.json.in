@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "game-id",
+  "title": "Game title",
+  "platform": "gbc",
+  "status": "development",
+  "supportedHardware": ["Game Boy Color", "ModRetro Chromatic"],
+  "changelog": "CHANGELOG.md",
+  "documents": ["README.md", "TESTING.md", "STATUS.md"],
+  "builds": []
+}

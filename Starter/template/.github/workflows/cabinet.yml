@@ -1,0 +1,70 @@
+name: Verify cartridge and draft release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-latest
+    outputs:
+      asset: ${{ steps.artifact.outputs.asset }}
+      digest: ${{ steps.artifact.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: game
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: chrisbremmer/the-cabinet
+          ref: CABINET_REVISION
+          path: the-cabinet
+          persist-credentials: false
+      - run: swift run --package-path the-cabinet cabinet-validate --strict "$GITHUB_WORKSPACE/game"
+      - id: artifact
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: game
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          game = json.loads(Path("cabinet.json").read_text())
+          tag = os.environ["GITHUB_REF_NAME"]
+          if not re.fullmatch(r"v[0-9][0-9A-Za-z.+-]{0,63}", tag):
+              raise SystemExit("Use a version tag such as v1.0.0")
+          name = "dist/" + game["id"] + "-" + tag + "." + game["platform"]
+          builds = [b for b in game["builds"] if b["rom"] == name and b["version"] == tag[1:]]
+          if len(builds) != 1 or builds[0]["channel"] != "stable" or not builds[0].get("tests"):
+              raise SystemExit("Expected a tested stable artifact matching the tag")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("asset=" + name, file=out)
+              print("digest=" + builds[0]["sha256"], file=out)
+          PY
+
+  draft:
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Draft a release of exactly one verified ROM
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: ${{ needs.verify.outputs.asset }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+        run: |
+          test ! -L "$ASSET"
+          test ! -L dist
+          test -f "$ASSET"
+          echo "$DIGEST  $ASSET" | shasum -a 256 --check
+          gh release create "$GITHUB_REF_NAME" "$ASSET" --verify-tag --draft --generate-notes

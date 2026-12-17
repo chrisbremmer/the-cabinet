@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536" viewBox="0 0 1024 1536">
+  <g id="Art"><rect width="1024" height="1536" fill="#19191d"/></g>
+  <g id="Guides" fill="none" stroke="#ffb963" stroke-width="3" stroke-dasharray="12 12">
+    <rect x="72" y="72" width="880" height="1392"/>
+    <path d="M72 464H952 M512 464V1464 M72 964H952"/>
+    <circle cx="512" cy="964" r="346"/>
+    <g fill="#faf5eb" stroke="none" font-family="sans-serif" text-anchor="middle">
+      <text x="512" y="275" font-size="76" font-weight="bold">Title area</text>
+      <text x="512" y="1035" font-size="38">Main subject</text>
+    </g>
+  </g>
+</svg>

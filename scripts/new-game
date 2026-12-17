@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Scaffold an independent, discoverable game without touching an existing directory."""
+import argparse
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+
+HERE = Path(__file__).resolve().parents[1]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("id", help="Permanent lowercase identifier, e.g. moon-post")
+    parser.add_argument("title")
+    parser.add_argument("destination", type=Path, nargs="?", help="Default ~/Projects/<id>")
+    args = parser.parse_args()
+    if not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", args.id) or len(args.id) > 80:
+        parser.error("Expected at most 80 lowercase letters, numbers and single hyphens")
+    if not args.title.strip() or not args.title.isprintable() or len(args.title) > 120:
+        parser.error("Expected a printable title of 1–120 characters")
+    path = (args.destination or Path.home() / "Projects" / args.id).expanduser().absolute()
+    if path.is_symlink() or path.exists():
+        parser.error("Destination already exists. Choose a new directory.")
+
+    # Pin the exact validator sources for future CI, without embedding local paths.
+    revision = subprocess.check_output(["git", "-C", str(HERE), "rev-parse", "HEAD"], text=True).strip()
+    if not re.fullmatch("[a-f0-9]{40}", revision):
+        parser.error("Run this command from a committed Cabinet checkout")
+    shutil.copytree(HERE / "Starter/template", path,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
+    for directory in ("src", "tests", "cabinet/screenshots"):
+        folder = path / directory
+        folder.mkdir(exist_ok=True, parents=True)
+        (folder / ".gitkeep").touch()
+    subprocess.run(["git", "init", "--initial-branch=main", str(path)], check=True)
+    for name in ("README.md", "CHANGELOG.md", "STATUS.md", "TESTING.md"):
+        doc = path / name
+        doc.write_text(doc.read_text(encoding="utf-8").replace("GAME_TITLE", args.title), encoding="utf-8")
+    workflow = path / ".github/workflows/cabinet.yml"
+    workflow.write_text(workflow.read_text().replace("CABINET_REVISION", revision))
+    template = path / "cabinet.json.in"
+    manifest = json.loads(template.read_text())
+    manifest.update(id=args.id, title=args.title)
+    template.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    template.replace(path / "cabinet.json")
+    print(f"Created {args.title} in {path}. The manifest is ready for discovery.")
+    print("Run python3 tools/check.py in the new project. No remote or cartridge was changed.")
+
+
+if __name__ == "__main__":
+    main()
