@@ -1,0 +1,31 @@
+import AppKit
+
+let icon = NSImage(size: NSSize(width: 1024, height: 1024))
+icon.lockFocus()
+let dark = NSColor(srgbRed: 0.09, green: 0.085, blue: 0.125, alpha: 1)
+let amber = NSColor(srgbRed: 1, green: 0.66, blue: 0.25, alpha: 1)
+let red = NSColor(srgbRed: 0.99, green: 0.29, blue: 0.17, alpha: 1)
+let ivory = NSColor(srgbRed: 1, green: 0.94, blue: 0.79, alpha: 1)
+func box(_ color: NSColor, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat = 0) {
+    color.setFill()
+    NSBezierPath(roundedRect: NSRect(x:x, y:1024-y-h, width:w, height:h), xRadius:r, yRadius:r).fill()
+}
+box(dark, 80, 80, 864, 864, 192)
+box(red, 262, 238, 500, 590, 50)
+box(amber, 262, 210, 500, 590, 50)
+box(dark, 300, 302, 424, 286, 34)
+box(ivory, 310, 235, 404, 36, 12)
+box(red, 310, 271, 404, 16)
+box(ivory, 478, 342, 68, 204)
+box(ivory, 410, 410, 204, 68)
+box(red, 218, 574, 588, 104, 25)
+box(amber, 218, 554, 588, 98, 25)
+box(ivory, 218, 554, 588, 20, 9)
+box(dark, 290, 592, 98, 36, 10)
+box(red, 606, 590, 48, 42, 18)
+box(red, 676, 590, 48, 42, 18)
+box(dark, 300, 678, 424, 122, 12)
+box(amber, 346, 718, 97, 22, 5)
+icon.unlockFocus()
+let rep = NSBitmapImageRep(data: icon.tiffRepresentation!)!
+try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[1]))
