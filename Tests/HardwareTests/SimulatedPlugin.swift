@@ -7,9 +7,11 @@ actor SimulatedPlugin: Plugin {
     enum Mode {
         case success, disconnected, failed, uncertain, badEvidence, lostReply, duplicate, delayed
         case expired, incomplete, notSent, lostDiscovery, unrelatedStatus, identityUnavailable
+        case reconnect, conflictingResult
     }
     let mode: Mode
     var writes = 0
+    var scans = 0
     var statusReads = 0
     var writtenHash: String?
     var deadline: String
@@ -40,6 +42,11 @@ actor SimulatedPlugin: Plugin {
                 headerChecksumValid: true, nintendoLogoValid: true))
         case let .scan(id):
             bind("list_devices", id)
+            scans += 1
+            if mode == .reconnect && scans == 2 {
+                body["result"] = ["devices": []]
+                break
+            }
             if mode == .incomplete {
                 body["result"] = ["devices": [], "diagnostics": [
                     ["message": "Partial association", "code": "CHROMATIC_DEVICE_ASSOCIATION_INCOMPLETE"]
@@ -47,7 +54,7 @@ actor SimulatedPlugin: Plugin {
                 break
             }
             let devices = [1, mode == .duplicate ? 1 : 2].map {
-                TargetDevice(player: $0, location: location, deviceToken: "test-\($0)", expiresAt: deadline)
+                TargetDevice(player: $0, location: location, deviceToken: "test-\($0)-\(scans)", expiresAt: deadline)
             }
             body["result"] = ["devices": try JSONSerialization.jsonObject(with: encoder.encode(devices))]
             if mode == .lostDiscovery {
@@ -66,6 +73,9 @@ actor SimulatedPlugin: Plugin {
             body["result"] = ["rom": try JSONSerialization.jsonObject(with: encoder.encode(rom)),
                 "selectedDevice": try JSONSerialization.jsonObject(with: encoder.encode(target))]
             switch mode {
+            case .conflictingResult:
+                body["state"] = "failed"
+                body["success"] = false
             case .identityUnavailable:
                 body["success"] = false
                 body["state"] = "failed"

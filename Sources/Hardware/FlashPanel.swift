@@ -21,6 +21,8 @@ public struct FlashPanel: View {
     @State private var detectRequest: TargetDevice?
     @State private var showingSaves = false
     @State private var checking = false
+    @State private var completed: WriteReceipt?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(device: Chromatic, rom: URL?, sha256: String?, title: String, version: String) {
         self.device = device
@@ -40,11 +42,13 @@ public struct FlashPanel: View {
             HStack {
                 Label("Chromatic", systemImage: "gamecontroller.fill").font(.title2.bold())
                 Spacer()
-                Picker("Mode", selection: $showingSaves) {
-                    Text("Install").tag(false)
-                    Text("Save archive").tag(true)
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 214)
-                    .disabled(device.busy || device.pending)
+                if completed == nil {
+                    Picker("Mode", selection: $showingSaves) {
+                        Text("Install").tag(false)
+                        Text("Save archive").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden().frame(width: 214)
+                        .disabled(device.busy || device.pending)
+                }
             }
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
@@ -58,7 +62,10 @@ public struct FlashPanel: View {
                     Text("\(verified.sizeBytes) B · \(verified.mapper ?? "Unknown mapper")").font(.caption)
                 }
             }
-            if showingSaves, let sha256 {
+            if let completed {
+                WriteConfirmation(receipt: completed)
+                    .transition(.opacity.combined(with: .scale(scale: reduceMotion ? 1 : 0.97)))
+            } else if showingSaves, let sha256 {
                 ArchivePanel(archive: device.saves, title: title + " · " + version, digest: sha256,
                              ramBytes: verified?.declaredRamSizeBytes)
             } else {
@@ -107,8 +114,19 @@ public struct FlashPanel: View {
                                 }
                             }
                             if let last = device.lastWrite {
-                                Text("Last vendor-reported write · \(last)\nHistorical record only. Current cartridge contents are unknown.")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Label("Last vendor-reported write", systemImage: "clock.arrow.circlepath")
+                                        .font(.headline)
+                                    Text(last).textSelection(.enabled)
+                                    Text("History only. Current cartridge contents are unknown.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    if let receipt = device.receipt {
+                                        DisclosureGroup("Write details") { ReceiptDetails(receipt: receipt) }
+                                            .font(.caption)
+                                    }
+                                }
+                                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
                             }
                             Link("Developer Mode & Cart Clinic guide ↗", destination: updater).font(.caption)
                         }
@@ -117,11 +135,17 @@ public struct FlashPanel: View {
             }
             Divider()
             HStack {
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).disabled(device.busy)
+                if completed == nil {
+                    Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).disabled(device.busy)
+                }
                 Spacer()
-                if !showingSaves && rom != nil {
+                if completed != nil {
+                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                } else if !showingSaves && rom != nil {
                     Button {
-                        guard let selected, let verified, accepted, author, validSelection else { return }
+                        guard let selected, let verified, verified.sha256 == sha256,
+                              accepted, author, validSelection else { return }
                         accepted = false
                         author = false
                         Task {
@@ -140,12 +164,18 @@ public struct FlashPanel: View {
         .padding(24).frame(width: 620, height: 650)
         .foregroundStyle(cream).tint(amber).background(ink).preferredColorScheme(.dark)
         .interactiveDismissDisabled(device.busy)
+        .onChange(of: device.completedWrite) { old, receipt in
+            guard let receipt, old?.operation != receipt.operation,
+                  receipt.digest == sha256, !showingSaves else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { completed = receipt }
+        }
         .onChange(of: device.devices) { _, choices in
             if let selected, !choices.contains(selected) { self.selected = nil }
         }
         .onChange(of: selected) { _, _ in accepted = false; author = false }
         .onChange(of: showingSaves) { _, _ in selected = nil }
         .task(id: sha256) {
+            completed = nil
             selected = nil
             verified = nil
             error = nil
@@ -177,7 +207,7 @@ public struct FlashPanel: View {
                     .disabled(!device.idle)
             }
             if device.devices.isEmpty && device.idle {
-                Text(device.requiresAcknowledgment
+                Text(device.requiresAcknowledgment || device.report != nil
                      ? "No device is selected. Refresh to check connected devices."
                      : "Connect and power on your Chromatic with a USB data cable and a compatible ModRetro homebrew cartridge.")
                     .foregroundStyle(.secondary)
@@ -205,6 +235,40 @@ public struct FlashPanel: View {
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(amber.opacity(0.085), in: RoundedRectangle(cornerRadius: 12))
         .disabled(!validSelection)
+    }
+}
+
+private struct ReceiptDetails: View {
+    let receipt: WriteReceipt
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("SHA-256  " + receipt.digest)
+            Text("Reference  " + receipt.operation)
+        }.font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct WriteConfirmation: View {
+    let receipt: WriteReceipt
+    var body: some View {
+        VStack(spacing: 22) {
+            Spacer()
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: 54)).foregroundStyle(.mint).accessibilityHidden(true)
+            VStack(spacing: 9) {
+                Text("ModRetro reported success")
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                Text("Player \(receipt.player)  ·  \(receipt.recorded.formatted())")
+                    .foregroundStyle(.mint).fontWeight(.semibold)
+            }
+            Text("Check the title screen, controls and sound on your Chromatic.\nCartridge read-back and gameplay remain unverified.")
+                .multilineTextAlignment(.center).lineSpacing(3)
+            Spacer()
+            ReceiptDetails(receipt: receipt)
+                .padding(14).background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .padding(.horizontal, 8)
     }
 }
 

@@ -71,6 +71,40 @@ final class HardwareTests: XCTestCase {
         XCTAssertNil(device.lastWrite)
     }
 
+    func testReplugDiscardsOldTargetAndRequiresFreshConsent() async throws {
+        let (device, fake, rom) = try await fixture(.reconnect)
+        let original = try XCTUnwrap(device.devices.first)
+        await device.refreshIfNeeded([])
+        XCTAssertFalse(device.connected)
+        await device.refreshIfNeeded([42])
+        let fresh = try XCTUnwrap(device.devices.first)
+        XCTAssertNotEqual(fresh.id, original.id)
+        await device.write(rom, title: "Fixture", target: original, authored: true, eraseAndWrite: true)
+        await device.write(rom, title: "Fixture", target: fresh, authored: true, eraseAndWrite: false)
+        let writes = await fake.writes
+        XCTAssertEqual(writes, 0)
+        XCTAssertNil(device.receipt)
+    }
+
+    func testSuccessfulReceiptIsHistoricalAfterRestart() async throws {
+        let (device, fake, rom) = try await fixture()
+        let target = try XCTUnwrap(device.devices.first)
+        await device.write(rom, title: "Fixture", target: target, authored: true, eraseAndWrite: true)
+        let receipt = try XCTUnwrap(device.receipt)
+        XCTAssertEqual(device.completedWrite, receipt)
+        XCTAssertEqual(receipt.digest, rom.sha256)
+        XCTAssertEqual(receipt.player, target.player)
+        XCTAssertTrue(receipt.operation.hasPrefix("test-"))
+        let reopened = Chromatic(vault: URL(fileURLWithPath: rom.path).deletingLastPathComponent(), plugin: fake)
+        XCTAssertEqual(reopened.receipt, receipt)
+        XCTAssertFalse(reopened.connected)
+        XCTAssertNil(reopened.report)
+        XCTAssertNil(reopened.completedWrite)
+        XCTAssertFalse(reopened.pending)
+        let writes = await fake.writes
+        XCTAssertEqual(writes, 1)
+    }
+
     func testOnlyOneWriteCanEnter() async throws {
         let (device, fake, rom) = try await fixture(.delayed)
         let target = try XCTUnwrap(device.devices.first)
@@ -96,11 +130,12 @@ final class HardwareTests: XCTestCase {
     }
 
     func testUnknownOrContradictoryEvidenceBlocksNewWritesAfterRelaunch() async throws {
-        for mode in [SimulatedPlugin.Mode.uncertain, .badEvidence, .unrelatedStatus] {
+        for mode in [SimulatedPlugin.Mode.uncertain, .badEvidence, .unrelatedStatus, .conflictingResult] {
             let (device, fake, rom) = try await fixture(mode)
             let target = try XCTUnwrap(device.devices.first)
             await device.write(rom, title: "One", target: target, authored: true, eraseAndWrite: true)
             XCTAssertTrue(device.pending)
+            XCTAssertNil(device.receipt)
             XCTAssertNil(device.lastWrite)
             let reopened = Chromatic(vault: URL(fileURLWithPath: rom.path).deletingLastPathComponent(), plugin: fake)
             XCTAssertEqual(reopened.pendingID, device.pendingID)

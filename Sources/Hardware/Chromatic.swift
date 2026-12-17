@@ -32,8 +32,18 @@ private struct Attempt: Codable {
     }
 }
 
+/// Local history, never a live cartridge reading or a reusable target.
+struct WriteReceipt: Codable, Equatable {
+    let title: String
+    let player: Int
+    let digest: String
+    let recorded: Date
+    let operation: String
+}
+
 private struct Ledger: Codable {
     var pending: Attempt?
+    var receipt: WriteReceipt?
     var lastWrite: String?
     var lastFailure: String?
     var acknowledged: Bool?
@@ -44,6 +54,7 @@ public final class Chromatic: ObservableObject {
     @Published private(set) var devices: [TargetDevice] = []
     @Published private(set) var warning: String?
     @Published private(set) var report: String?
+    @Published private(set) var completedWrite: WriteReceipt?
     @Published private(set) var progress: String?
     @Published private(set) var scanning = false
     @Published private var incomplete = false
@@ -63,19 +74,21 @@ public final class Chromatic: ObservableObject {
     public var statusLabel: String {
         if disabled { return "USB disabled" }
         if busy { return "Chromatic busy" }
-        if scanning { return "Connecting…" }
+        if scanning { return "Checking USB…" }
         if pending { return "Check operation" }
+        if requiresAcknowledgment { return "Review failure" }
         if incomplete && devices.isEmpty { return "Incomplete USB link" }
         if warning != nil && devices.isEmpty { return "USB needs attention" }
         if devices.count > 1 { return "\(devices.count) Chromatics" }
-        if let first = devices.first { return "Chromatic · P\(first.player)" }
-        if report != nil || requiresAcknowledgment { return "Refresh USB" }
+        if let first = devices.first { return "Player \(first.player) connected" }
+        if report != nil { return "Refresh USB" }
         return "No Chromatic"
     }
     var pending: Bool { ledger.pending != nil }
     var pendingID: String? { ledger.pending.map { $0.operation ?? $0.id } }
     var idle: Bool { !scanning && !busy && !pending && !locked }
     var lastWrite: String? { ledger.lastWrite }
+    var receipt: WriteReceipt? { ledger.receipt }
     var lastFailure: String? { ledger.lastFailure }
     var requiresAcknowledgment: Bool { lastFailure != nil && ledger.acknowledged != true }
     var failureGuidance: String? {
@@ -125,18 +138,16 @@ public final class Chromatic: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2))
                 guard let self else { return }
-                let current = usbAttachments()
-                if current != attachments, !busy && !scanning {
-                    attachments = current
-                    devices = []
-                    if idle { await scan() }
-                }
-                if devices.contains(where: { !$0.valid }) {
-                    devices = []
-                    if idle { await scan() }
-                }
+                await refreshIfNeeded(usbAttachments())
             }
         }
+    }
+
+    func refreshIfNeeded(_ current: Set<UInt64>?) async {
+        guard !inFlight, current != attachments || devices.contains(where: { !$0.valid }) else { return }
+        attachments = current
+        devices = []
+        if idle { await scan() }
     }
 
     func scan() async {
@@ -239,6 +250,7 @@ public final class Chromatic: ObservableObject {
         else {
             devices = []
             report = nil
+            completedWrite = nil
             progress = call == nil ? "Checking the original operation…" : "Checking the selected device…"
         }
         defer { busy = false; scanning = false; progress = nil }
@@ -316,6 +328,10 @@ public final class Chromatic: ObservableObject {
     }
 
     private func complete(_ attempt: Attempt, _ response: Operation) throws {
+        guard response.success == (response.state == "succeeded"),
+              !(response.state == "failed" && response.cartridgeWrite == "vendor-reported-success") else {
+            throw DeviceError("The plugin reported conflicting results. Check the original operation.")
+        }
         guard response.state == "succeeded", response.success == true else {
             let effect = attempt.command == "flash"
                 ? (response.cartridgeWrite == "not-dispatched" ? "Write did not start. " : "Cartridge contents uncertain. ")
@@ -344,15 +360,20 @@ public final class Chromatic: ObservableObject {
             message = [summary, result?.recovery?.message, "Refresh USB and select the device again before writing."]
                 .compactMap { $0 }.joined(separator: " ")
         case "flash":
-            guard attempt.confirmsWrite(response), let rom = attempt.rom, let player = attempt.player else {
+            guard attempt.confirmsWrite(response), let rom = attempt.rom, let player = attempt.player,
+                  let operation = attempt.operation else {
                 throw DeviceError("No matching vendor write evidence for the approved ROM and target.")
             }
-            next.lastWrite = "\(attempt.title) · P\(player) · \(rom.sha256.prefix(12)) · \(Date().formatted())"
+            let recorded = Date()
+            next.receipt = WriteReceipt(title: attempt.title, player: player, digest: rom.sha256,
+                                        recorded: recorded, operation: operation)
+            next.lastWrite = "\(attempt.title) · P\(player) · \(rom.sha256.prefix(12)) · \(recorded.formatted())"
             next.lastFailure = nil
             message = "Vendor reported write success for \(attempt.title) on Player \(player). Read-back and physical play remain unverified. Check the title screen, controls and audio on your Chromatic."
         default: throw DeviceError.invalid
         }
         try persist(next)
+        if attempt.command == "flash" { completedWrite = next.receipt }
         warning = diagnostics.isEmpty ? nil : diagnostics.joined(separator: " ")
         if let message { report = message }
     }
