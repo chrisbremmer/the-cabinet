@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Refresh a nested game folder when it is watched explicitly, even if a parent watch normally skips its hidden ancestors. Neighboring private folders remain excluded.
+
 ## 1.0.0 · 2026-12-17
 
 - Shipped the native macOS library, embedded player, USB review and game starter as one local-first release.

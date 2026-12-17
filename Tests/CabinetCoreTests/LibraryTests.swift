@@ -264,6 +264,21 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: cached, encoding: .utf8), "Guide")
     }
 
+    func testWatcherRespectsExplicitNestedShelfWithoutExposingPrivateBuilds() {
+        let parent = projects.path
+        let hidden = parent + "/studio/.local"
+        let shelf = hidden + "/winners"
+        for roots in [[parent, shelf], [shelf, parent]] {
+            let observer = LibraryWatcher.Observer(roots) {}
+            XCTAssertTrue(observer.affectsLibrary(shelf + "/one/cabinet.json", flags: 0))
+            XCTAssertTrue(observer.affectsLibrary(shelf + "/one/dist/play.gbc", flags: 0))
+            XCTAssertTrue(observer.affectsLibrary(shelf + "/one/TESTING.md", flags: 0))
+            XCTAssertFalse(observer.affectsLibrary(shelf + "/one/.cache/game.gbc", flags: 0))
+            XCTAssertFalse(observer.affectsLibrary(hidden + "/winners-old/game.gbc", flags: 0))
+            XCTAssertFalse(observer.affectsLibrary(hidden + "/work/cabinet.json", flags: 0))
+        }
+    }
+
     func testWatcherSignalsNewManifest() async throws {
         let changed = expectation(description: "Directory change")
         changed.assertForOverFulfill = false

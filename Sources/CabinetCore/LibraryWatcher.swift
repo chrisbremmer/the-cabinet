@@ -4,14 +4,16 @@ import Foundation
 /// FSEvents coalesces bursts. Each notification requests a complete shallow reconciliation,
 /// so a dropped or coalesced notification cannot be mistaken for an exact file delta.
 public final class LibraryWatcher {
-    private final class Observer {
+    final class Observer {
         let roots: [String]
         let callback: @Sendable () -> Void
         let fileTypes = Set(ProjectFiles.romExtensions + ProjectFiles.documentExtensions
                             + ProjectFiles.imageExtensions + ["gbsproj"])
 
         init(_ roots: [String], callback: @escaping @Sendable () -> Void) {
-            self.roots = roots
+            // A separately selected shelf can live beneath a hidden directory in
+            // another root. Filter hidden components relative to the closest root.
+            self.roots = roots.sorted { $0.utf8.count > $1.utf8.count }
             self.callback = callback
         }
 
