@@ -2,6 +2,12 @@
 
 The Cabinet is ready for local use on macOS 14 or newer. The Apple Silicon release is ad hoc signed. Developer ID signing, notarization and automatic updates remain future work.
 
+## Since the 1.0.0 release
+
+The [current source](CHANGELOG.md#unreleased) also refreshes explicitly watched game folders under hidden parent directories. This matters when a game project lives in a nested workspace. The fix is pending the next packaged release.
+
+The current checkout passed 48 Swift tests, including the optional public release import run separately, and four starter tests. The [README screenshots](README.md#inside-the-app) show a sample collection with USB disabled and the embedded player. The games live in independent repositories.
+
 ## Starting another game
 
 Use the [game development skill](Skills/chromatic-game-development/SKILL.md) and [starter](Starter/README.md) in a separate game repository. The manifest makes an unbuilt project discoverable. Publish the exact tested candidate with its SHA-256. The Cabinet watches for the manifest change. Keep the app and game histories independent. See [architecture](ARCHITECTURE.md), [manifest](MANIFEST.md), [player](EMULATOR.md), [USB](HARDWARE.md) and [testing](TESTING.md).

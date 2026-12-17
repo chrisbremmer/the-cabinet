@@ -1,45 +1,93 @@
-# The Cabinet · 1.0
+# The Cabinet
 
-A native macOS library for original Game Boy and Game Boy Color games. Browse a shelf of illustrated covers, choose a build and play it offline. Connect a ModRetro Chromatic to review that same build for installation.
+A native macOS app for Game Boy and Game Boy Color homebrew. Browse your collection, play a build offline, and review that same build for a ModRetro Chromatic cartridge.
 
-## First launch
+**[Download v1.0.0 for Apple Silicon](https://github.com/chrisbremmer/the-cabinet/releases/tag/v1.0.0)** · [Quick start](#play-your-first-game) · [Project status](#project-status) · [Build from source](#build-on-macos) · [Add your own game](#make-a-new-game)
 
-Use macOS 14 or newer. The [v1.0 release](https://github.com/chrisbremmer/the-cabinet/releases/tag/v1.0.0) includes an ad hoc signed Apple Silicon build and a SHA-256 file. The app is not notarized. To build locally from reviewed source, follow the instructions below. Keep macOS security protections enabled.
+![The Cabinet in grid view, showing Buttonbug, Cinder Comet, Tidal Redline and Wickwing with their versions and development status](docs/screenshots/library.png)
 
-To upgrade, finish any active operation and quit older copies before replacing the app in Applications. Leave the Application Support folder in place.
+*The sample collection shows four independent homebrew projects. The app ships without games. The illustrated covers are promotional art.*
 
-Open **The Cabinet.app** from Applications. The Cabinet checks the top level of `~/Projects` and its direct children. Use **Add games** to watch another folder or import homebrew ROMs. You can also drop folders, manifests or ROM files into the library. A project can appear before it has a playable build.
+## Play your first game
 
-- Search with ⌘F, open a cover, then choose **Play in emulator**. The defaults are arrows to move, Z for A, X for B, Space for Select and Return for Start. Esc pauses the emulator. See [player controls and local saves](EMULATOR.md).
-- Use the version menu or **Builds & project** to choose another copy. A pin remembers your preferred digest for the next launch. The original game files can go offline after import.
-- Open the game menu for favorites, collections and hiding. Library settings show import issues, watched folders and the private library location. ⌘R refreshes manually. The View menu offers standard and compact window sizes.
-- **Builds & project → Releases** checks public GitHub releases on request. Opt in separately for launch checks. Only published ROM assets with a matching SHA-256 and a valid Game Boy header can be imported. No auto-downloads or automatic installs.
+1. **Install on macOS 14 or later.** Download the [Apple Silicon ZIP](https://github.com/chrisbremmer/the-cabinet/releases/download/v1.0.0/The-Cabinet-macOS-arm64.zip) and [SHA-256 file](https://github.com/chrisbremmer/the-cabinet/releases/download/v1.0.0/The-Cabinet-macOS-arm64.zip.sha256). Verify the archive, unzip it and move **The Cabinet.app** to Applications. The build is ad hoc signed and lacks Apple notarization. If macOS blocks it, keep security protections enabled and [build locally](#build-on-macos).
+2. **Add a game.** Drag a homebrew `.gb` or `.gbc` file into the window, or choose **Add games → Import ROM**. For a playable example, get `cinder-comet.gbc` from [Cinder Comet v1.1.0](https://github.com/chrisbremmer/cinder-comet/releases/tag/v1.1.0).
+3. **Open the game and choose Play in emulator.** Use the arrow keys to move, **Z** for A, **X** for B, **Return** for Start, **Space** for Select and **Esc** to pause. [Player guide](EMULATOR.md)
+
+Local play works offline without a console, account, Codex session or development server.
+
+<details>
+<summary>Verify the download or upgrade an existing installation</summary>
+
+Run this in the folder containing both downloads. Check for an `OK` result before opening the archive.
+
+```sh
+shasum -a 256 -c The-Cabinet-macOS-arm64.zip.sha256
+```
+
+When upgrading, let any device operation finish and quit the old app before replacing it. Leave the library in Application Support intact.
+
+</details>
+
+## Inside the app
+
+| Choose a build | Play offline |
+| --- | --- |
+| [![Buttonbug details with a development build, controls and gameplay captures](docs/screenshots/detail.png)](docs/screenshots/detail.png) | [![Tidal Redline running in the embedded player with volume, pause, restart and screenshot controls](docs/screenshots/player.png)](docs/screenshots/player.png) |
+| Pin a version, read the controls and browse captures. | Remap buttons, connect a controller or take a screenshot. |
+
+- **Find a game.** Search with ⌘F, switch to the [compact list](docs/screenshots/list.png), or filter by favorites, recent play, collections and development status. Press ⌘R to refresh.
+- **Keep a playable copy.** Imported builds are stored locally by SHA-256. You can play a previous build even when its source folder goes offline.
+- **Follow releases.** Open **Builds & project → Releases** for a linked public GitHub project. Choose whether to import an eligible ROM with a matching checksum. Automatic checks are opt-in.
+
+## Project status
+
+| Area | Where it stands |
+| --- | --- |
+| [v1.0.0](https://github.com/chrisbremmer/the-cabinet/releases/tag/v1.0.0) | The Mac app, local player, project discovery, version history, USB review and manual save archive have shipped. |
+| [On main](CHANGELOG.md#unreleased) | Explicitly watched folders now refresh even under hidden parent directories. This fix is newer than the v1.0.0 download. |
+| [Next](ROADMAP.md) | Broader Mac, controller and accessibility testing. Developer ID signing, notarization and automatic updates remain open. |
+
+[Verification record](STATUS.md) · [Mac build and test runs](https://github.com/chrisbremmer/the-cabinet/actions/workflows/verify.yml) · [Changelog](CHANGELOG.md)
 
 ## Before switching cartridges
 
-**Flash to Chromatic** opens a review. There is no default device and no write on connection. Check the ROM, version, target and consent controls. Writing erases the existing game and may lose saves. The plugin cannot automatically back up the cartridge. Keep a manual backup from ModRetro Updater’s Cart Clinic when supported. Use **Save archive** under the exact game and version that produced the file. Check [hardware setup, evidence and recovery](HARDWARE.md) before installation.
+**Writing erases the current game and may erase saves.** The Cabinet cannot automatically back up or restore cartridge saves. Use ModRetro Updater’s Cart Clinic where supported. **Save archive** stores manual backups separately from emulator saves.
 
-The library and player work without Codex, USB, Node, a development server or an account. Hardware uses the separately installed ModRetro Chromatic plugin and a compatible Node runtime. One owner-operated write during the preview received a matching vendor success result. The 1.0 tests simulate device writes. Each new receipt records the outcome of a specific write. The plugin cannot independently read back the cartridge or verify physical play.
+USB requires the separately installed ModRetro Chromatic plugin, Node.js, a compatible cartridge and a USB data cable. **Flash to Chromatic** opens a review. Check the selected device, version and ROM digest before giving erase and write consent. Connecting a console or importing a game never starts a write.
+
+A vendor success receipt records a past operation. It cannot establish the cartridge’s current contents or confirm that the game boots. The automated tests use simulated devices. [Hardware setup, save handling and recovery](HARDWARE.md)
 
 ## Build on macOS
 
-Use a Mac with macOS 14 or newer, Xcode with Swift 5.10 or newer, and the standard macOS command-line utilities. The tested build used Xcode with Swift 6.4.4 on Apple Silicon. No Swift dependencies need downloading. The pinned emulator sources and their [MIT notice](Sources/CBinjGB/LICENSE.txt) are included.
+Use macOS 14 or later, Git and Xcode with Swift 5.10 or newer. The emulator source and its [MIT notice](Sources/CBinjGB/LICENSE.txt) are included.
 
 ```sh
+git clone https://github.com/chrisbremmer/the-cabinet.git
+cd the-cabinet
 swift test
 scripts/package
 ```
 
-Packaging checks the signature and archive contents, then prints the location of the app. Its folder includes a ZIP for the build Mac’s architecture and a matching `.sha256` file. Copy the app into Applications. The package includes a standalone validator under Contents/MacOS.
+The packaging script verifies the app signature and archive contents, then prints the output location. The folder contains the app, a ZIP for the build Mac’s architecture and its checksum. The app includes the standalone `cabinet-validate` tool.
 
 ## Make a new game
 
-For a new Codex project with the development skill installed, start with “Use $chromatic-game-development to create an original Chromatic game called Moon Post. Register it in The Cabinet from day one.” The game remains in its own repository.
+Each game lives in its own repository. From a checkout of The Cabinet, use the [starter kit](Starter/README.md) to create a project with a `cabinet.json` manifest, artwork guides, tests and a release workflow.
 
-From this checkout run `scripts/new-game moon-post "Moon Post"`. The independent project appears as in development immediately. Its publishing helper stages verified artifacts without running discovered code. Read the [starter kit](Starter/README.md), [manifest contract](MANIFEST.md) and [JSON schema](schema/cabinet.schema.json).
+```sh
+scripts/new-game moon-post "Moon Post"
+```
 
-The optional [game development](Skills/chromatic-game-development/SKILL.md) and [library maintenance](Skills/cabinet-management/SKILL.md) skills are scoped to Chromatic projects. Install their folders with the Codex skill installer, then start a new session. Ask for `$chromatic-game-development` when creating a game or `$cabinet-management` to audit a collection. The starter also carries project-specific instructions. No global agent instructions or Codex session history are needed.
+The Cabinet watches `~/Projects` and its direct children by default. Use **Add games → Watch folder** for another location. A valid manifest puts a project on the shelf before its first build. Publish a tested ROM and its checksum using the starter’s helper to make the game playable. The Cabinet never runs build commands from discovered projects.
 
-## Development
+[Buttonbug](https://github.com/chrisbremmer/buttonbug) and [Starlace](https://github.com/chrisbremmer/starlace) are working examples from game jams. Both include original artwork, gameplay captures, build instructions and controller replay tests. The jam workflow runs separately from the app.
 
-[Status](STATUS.md) · [Architecture](ARCHITECTURE.md) · [Design](DESIGN.md) · [Security](SECURITY.md) · [Testing](TESTING.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md)
+| For contributors | Start here |
+| --- | --- |
+| Integrate a game | [Manifest guide](MANIFEST.md) · [JSON schema](schema/cabinet.schema.json) |
+| Work on the app | [Architecture](ARCHITECTURE.md) · [Design](DESIGN.md) · [Security](SECURITY.md) |
+| Test or contribute | [Testing](TESTING.md) · [Contributing](CONTRIBUTING.md) · [Project instructions](AGENTS.md) |
+| Use optional Codex skills | [Game development](Skills/chromatic-game-development/SKILL.md) · [Library maintenance](Skills/cabinet-management/SKILL.md) |
+
+To use either skill, install its folder with the Codex skill installer and start a new session. Ask for `$chromatic-game-development` to create a game or `$cabinet-management` to audit a collection.
