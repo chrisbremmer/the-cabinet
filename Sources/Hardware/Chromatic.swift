@@ -50,6 +50,7 @@ public final class Chromatic: ObservableObject {
     @Published private(set) public var busy = false
     @Published private var ledger = Ledger()
     private let plugin: Plugin
+    private var disabled = false
     private let vault: URL
     private let journal: URL
     private var watcher: Task<Void, Never>?
@@ -57,8 +58,10 @@ public final class Chromatic: ObservableObject {
     private var attachments: Set<UInt64>?
     private var inspection: Inspection?
 
+    public var inFlight: Bool { busy || scanning }
     public var connected: Bool { !devices.isEmpty }
     public var statusLabel: String {
+        if disabled { return "USB disabled" }
         if busy { return "Chromatic busy" }
         if scanning { return "Connecting…" }
         if pending { return "Check operation" }
@@ -77,8 +80,13 @@ public final class Chromatic: ObservableObject {
     var requiresAcknowledgment: Bool { lastFailure != nil && ledger.acknowledged != true }
     var saves: SaveArchive { SaveArchive(root: journal.deletingLastPathComponent().appendingPathComponent("Cart Clinic")) }
 
-    public convenience init(vault: URL) {
+    public convenience init(vault: URL, enabled: Bool = true) {
         self.init(vault: vault, plugin: InstalledPlugin(vault: vault))
+        if !enabled {
+            disabled = true
+            locked = true
+            warning = "USB is disabled for this launch. Reopen The Cabinet normally to connect."
+        }
     }
 
     init(vault: URL, plugin: Plugin) {
@@ -138,6 +146,7 @@ public final class Chromatic: ObservableObject {
     }
 
     func inspect(url: URL, digest: String) async throws -> Inspection {
+        guard !disabled else { throw DeviceError("USB disabled for this launch.") }
         inspection = nil
         let file = url.standardizedFileURL
         guard file.isFileURL, file.path.hasPrefix(vault.path + "/"),
@@ -294,7 +303,7 @@ public final class Chromatic: ObservableObject {
             if !pending {
                 warning = "Cannot save the request ID. No action started. Check local storage."
             } else {
-                warning = "Outcome unknown. Keep the device connected. Check status for the original request only. " +
+                warning = (scanningOnly ? "Discovery was interrupted. No write was requested. Check the original scan. " : "Outcome unknown. Keep the device connected. Check status for the original request only. ") +
                     error.localizedDescription
             }
         }

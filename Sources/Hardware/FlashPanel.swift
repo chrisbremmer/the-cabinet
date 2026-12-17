@@ -32,7 +32,7 @@ public struct FlashPanel: View {
 
     private var validSelection: Bool {
         guard let selected else { return false }
-        return selected.valid && device.devices.contains(selected) && device.idle && !device.requiresAcknowledgment
+        return selected.valid && device.devices.contains(selected) && device.idle && !device.requiresAcknowledgment && !device.requiresAcknowledgment
     }
 
     public var body: some View {
@@ -65,7 +65,7 @@ public struct FlashPanel: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         if showingSaves {
-                            Text("Select a build to archive its Cart Clinic save files.")
+                            Text("Open the game and version your backup belongs to, then choose Save archive from its Flash to Chromatic review.")
                         } else {
                             if let rom, let sha256 {
                                 VStack(alignment: .leading, spacing: 6) {
@@ -95,7 +95,7 @@ public struct FlashPanel: View {
                                 Button("Check original status") { Task { await device.recover() } }
                             } else if !device.busy {
                                 targetControls
-                                if let digest = verified?.sha256, digest == sha256, !device.pending {
+                                if let digest = verified?.sha256, digest == sha256, !device.pending, !device.requiresAcknowledgment {
                                     consent
                                 }
                             }
@@ -112,7 +112,7 @@ public struct FlashPanel: View {
             HStack {
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).disabled(device.busy)
                 Spacer()
-                if !showingSaves {
+                if !showingSaves && rom != nil {
                     Button {
                         guard let selected, let verified, accepted, author, validSelection else { return }
                         accepted = false
@@ -145,7 +145,7 @@ public struct FlashPanel: View {
             checking = true
             defer { checking = false }
             if device.idle { await device.scan() }
-            guard let rom, let sha256 else { error = "Select a playable build to continue."; return }
+            guard let rom, let sha256 else { return }
             do {
                 let candidate = try await device.inspect(url: rom, digest: sha256)
                 if !Task.isCancelled { verified = candidate }
@@ -206,11 +206,14 @@ private struct ArchivePanel: View {
     let ramBytes: Int?
     @State private var entries = [SaveArchive.Entry]()
     @State private var problem: String?
+    @State private var sourceMatches = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label("Manual Cart Clinic backups", systemImage: "externaldrive.fill").font(.headline)
-            Text("In ModRetro Updater, choose Cart Clinic → Backup before switching games. Import the .sav here under the game and build it came from. Close Updater before flashing.")
+            Text("This archive is for \(title). If the cartridge holds another game, open that game’s build to archive its backup.")
+                .foregroundStyle(amber)
+            Text("Choose Cart Clinic → Backup in ModRetro Updater before switching games. Close Updater before flashing.")
             Text("The Cabinet cannot read or restore cartridge saves over USB. Use Cart Clinic → Restore only with a compatible ModRetro cartridge and matching game version. Restoration may overwrite current progress.")
                 .foregroundStyle(.secondary)
             HStack {
@@ -219,10 +222,11 @@ private struct ArchivePanel: View {
                         NSWorkspace.shared.open(app)
                     } else { NSWorkspace.shared.open(updater) }
                 }
-                Button("Import .sav…", action: add).buttonStyle(.borderedProminent)
+                Button("Import .sav…", action: add).buttonStyle(.borderedProminent).disabled(!sourceMatches)
                 Spacer()
                 Text("Build · " + digest.prefix(12)).font(.caption.monospaced())
             }
+            Toggle("My backup comes from this game and build.", isOn: $sourceMatches).toggleStyle(.checkbox)
             if let problem { Text(problem).foregroundStyle(amber) }
             if entries.isEmpty {
                 Text("No archived files for this build. Emulator saves are separate.").foregroundStyle(.secondary)
@@ -263,7 +267,8 @@ private struct ArchivePanel: View {
         panel.message = "Only select a save you know belongs to \(title). File contents cannot establish game identity."
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [UTType(filenameExtension: "sav") ?? .data]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard sourceMatches, panel.runModal() == .OK, let url = panel.url else { return }
+        sourceMatches = false
         do { try archive.store(url, title: title, digest: digest, ramBytes: ramBytes); reload() }
         catch { problem = error.localizedDescription }
     }
