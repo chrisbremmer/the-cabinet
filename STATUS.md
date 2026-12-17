@@ -4,9 +4,9 @@ The Cabinet is ready for local use on macOS 14 or newer. The Apple Silicon relea
 
 ## Since the 1.0.0 release
 
-The [current source](CHANGELOG.md#unreleased) includes [Leaderboard](LEADERBOARD.md), optional full-run council reviews and the refresh fix for explicitly watched game folders under hidden parents. The 1.1.0 local build passed package and signature checks and visual review at 1220 × 790 and 940 × 650 with USB disabled. The public 1.0.0 download predates these changes.
+The [current source](CHANGELOG.md#unreleased) includes [Leaderboard](LEADERBOARD.md), private per-project feedback, review history and the refresh fix for explicitly watched game folders under hidden parents. The local build is 1.2.0. The public 1.0.0 download predates these changes.
 
-The current checkout passed 51 Swift tests including optional visual, public release import and local playback coverage, four starter tests and three optional replay checks. The [README screenshots](README.md#inside-the-app) show a sample collection with USB disabled and the embedded player. The games live in independent repositories.
+The local build passed 56 Swift tests including optional visual, public release import and local playback coverage, four starter tests and four council checks. The packaged app passed signature checks and visual review of feedback at 1220 × 790 and 940 × 650 with USB disabled. The [README screenshots](README.md#inside-the-app) show a sample collection with USB disabled and the embedded player. The games live in independent repositories.
 
 ## Starting another game
 

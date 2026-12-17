@@ -37,7 +37,7 @@ When upgrading, let any device operation finish and quit the old app before repl
 | Pin a version, read the controls and browse captures. | Remap buttons, connect a controller or take a screenshot. |
 
 - **Find a game.** Search with ⌘F, switch to the [compact list](docs/screenshots/list.png), or filter by favorites, recent play, collections and development status. Press ⌘R to refresh.
-- **Compare your picks.** On the current source build, [Leaderboard](LEADERBOARD.md) puts your order beside three agent reviews per game. Rank titles, tag what made them fun and click a score to read the votes. [Sample leaderboard](docs/screenshots/leaderboard.png)
+- **Compare your picks.** On the current source build, [Leaderboard](LEADERBOARD.md) puts your order beside three agent reviews per game. Click a score for a private design experiment, then [compare the next build](LEADERBOARD.md#from-a-review-to-the-next-build) by feel, depth and replay. [Sample leaderboard](docs/screenshots/leaderboard.png)
 - **Keep a playable copy.** Imported builds are stored locally by SHA-256. You can play a previous build even when its source folder goes offline.
 - **Follow releases.** Open **Builds & project → Releases** for a linked public GitHub project. Choose whether to import an eligible ROM with a matching checksum. Automatic checks are opt-in.
 

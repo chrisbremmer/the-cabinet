@@ -1,6 +1,6 @@
 # Leaderboard
 
-Open **Leaderboard** in the library sidebar. The same visible collection appears on both sides. Click a cover to open the game, or click a score for the playthrough, build, ROM digest prefix and three ballots. Search with ⌘F. Results keep their original positions, and moving a game changes the full ranking.
+Open **Leaderboard** in the library sidebar. The same visible collection appears on both sides. Click a cover to open the game, or click a score for the playthrough, build, ROM digest prefix, three ballots and next experiment. Search with ⌘F. Results keep their original positions, and moving a game changes the full ranking.
 
 ![Sample player ranking before any council reviews](docs/screenshots/leaderboard.png)
 
@@ -32,6 +32,28 @@ Pilots record button sequences in a fresh emulator. Finished means the main endi
 | Replay | What makes trying another route, challenge or strategy worthwhile |
 
 Each judge reproduces the baseline and tries a changed input. The score is the mean of three integer votes from 1 to 10. Ties use the median and then the title. These are agent opinions. The order cannot predict a particular player's favorite.
+
+## From a review to the next build
+
+Click a score and look for **Next experiment**. After the judges vote, the producer identifies a strength to **Keep**, one thing to **Change** and a way to **Test** the result. Scroll down for the evidence behind the suggestion. Older reviews may have votes only.
+
+1. In the game's own Codex project, ask `$chromatic-game-development` to try the council experiment. The updated skill looks up the project's feedback locally. **Copy feedback** also places just the displayed review on this Mac's clipboard for a manual handoff. Treat the text as private evidence. Copying a review sends nothing and starts no code.
+2. Keep the game ID stable, test the original route and an alternate strategy, and publish the tested new build through the game's own workflow. Make sure the intended ROM is the default or pinned selection. A build with different bytes starts unranked even if the version label stays the same.
+3. Ask `$cabinet-council` to review the game again. Fresh judges play without prior scores or the experiment. After voting, compare what actually happened with the proposed test. If the new build cannot be finished, keep its partial notes and the previous score separate.
+4. Open **History** from the score panel, or from the unranked row when only older reviews exist. A scored build shows the change in the three-vote average and in each seat against the preceding scored ROM. The calculation uses unrounded scores. The first score is a baseline. Reassessing the same digest replaces that assessment in place. Partial attempts never enter the average.
+
+History follows the order builds first received scores, independent of release dates, version strings and the current pin. An older version reviewed later can appear above a newer release. Check the hashes before drawing conclusions. A higher vote may reflect judge variation. A change to the game's rules is more convincing when the expected choice becomes meaningful on a second route and the original strength survives. A flat score is a reason to inspect the evidence, never a reason to discard a project automatically.
+
+### Private project lookup
+
+From the trusted Cabinet checkout, run the following with the exact indexed game folder.
+
+```sh
+swift build --product cabinet-validate
+.build/debug/cabinet-validate --project-feedback ../moon-post
+```
+
+This read-only command returns a single game's JSON history. Match `selectedSHA256` against each point's `review.sha256`. The `status` field describes that selection, including `pending` when only older reviews exist. Check `review.experiment`, `previousSHA256`, `delta` and `seatChanges` when present. The command checks the visible folder, manifest ID, pin and vault copy. Games without a manifest can use the in-app copy action. Keep the output private. The command never writes files in a game checkout, posts an issue or exposes the player's ordering.
 
 ## Local evidence and feedback
 

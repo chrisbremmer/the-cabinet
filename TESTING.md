@@ -31,7 +31,7 @@ swift build --product cabinet-validate
 CABINET_VALIDATOR="$PWD/.build/debug/cabinet-validate" python3 Starter/test_starter.py
 ```
 
-The [leaderboard](LEADERBOARD.md) tests cover migration, ordering, tag retention, hidden games, exact build selection, ties, partial runs, redirected files and atomic rejection of changed evidence. To exercise the optional council scripts with PyBoy 2.7.0 and Pillow, run `python3 -B Tests/CouncilTests/test_replay.py`. These fixtures do not need personal game data.
+The [leaderboard](LEADERBOARD.md) tests cover migration, ordering, tag retention, hidden games, exact build selection, ties, partial runs, redirected files and atomic rejection of changed evidence. They also test the project boundary, private copy payload, build history, same-version ROM changes, rescoring, reordered votes, skipped partial results and experiment validation. To exercise the optional council scripts with PyBoy 2.7.0 and Pillow, run `python3 -B Tests/CouncilTests/test_replay.py`. These fixtures do not need personal game data.
 
 ## Package acceptance
 
