@@ -17,3 +17,10 @@ target/
 *.sqlite-wal
 *.sqlite-shm
 .local/
+
+artifacts/
+*.app/
+*.dmg
+*.zip
+.swiftpm/
+*.sav.*
