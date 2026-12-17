@@ -32,3 +32,5 @@ artifacts/
 operations.json
 library.json
 preferences.json
+council.json
+*.trace.json

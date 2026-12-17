@@ -158,6 +158,13 @@ struct GameMenu: View {
         Button("Flash to Chromatic…") { model.flash(game) }.disabled(model.selection(game) == nil)
         Divider()
         Button(model.prefs.favorites.contains(game.id) ? "Remove from favorites" : "Add to favorites") { model.toggleFavorite(game) }
+        if !model.prefs.hidden.contains(game.id) {
+            if model.prefs.ranking?.contains(game.id) == true {
+                Button("Remove from my ranking") { model.unrank(game) }
+            } else {
+                Button("Add to my ranking") { model.rank(game) }
+            }
+        }
         Menu("Collections") {
             ForEach(model.prefs.collections.keys.sorted(), id: \.self) { name in
                 Toggle(name, isOn: Binding(get: { model.prefs.collections[name]?.contains(game.id) == true },

@@ -5,11 +5,12 @@ import Hardware
 import UniformTypeIdentifiers
 
 enum Shelf: Hashable {
-    case all, favorites, recent, updating, development, released, hidden, collection(String)
+    case all, favorites, leaderboard, recent, updating, development, released, hidden, collection(String)
     var name: String {
         switch self {
         case .all: return "All games"
         case .favorites: return "Favorites"
+        case .leaderboard: return "Leaderboard"
         case .recent: return "Recently played"
         case .updating: return "Recently updated"
         case .development: return "In development"
@@ -22,6 +23,7 @@ enum Shelf: Hashable {
         switch self {
         case .all: return "square.grid.2x2.fill"
         case .favorites: return "heart.fill"
+        case .leaderboard: return "trophy.fill"
         case .recent: return "clock"
         case .updating: return "arrow.triangle.2.circlepath"
         case .development: return "hammer"
@@ -35,6 +37,8 @@ enum Shelf: Hashable {
 enum Order: String, Codable, CaseIterable { case name = "Title", updated = "Last updated", played = "Last played" }
 struct LibraryPreferences: Codable {
     var roots = [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Projects", isDirectory: true)]
+    var ranking: [String]?
+    var funReasons: [String: Set<String>]?
     var favorites = Set<String>()
     var hidden = Set<String>()
     var collections = [String: Set<String>]()
@@ -72,6 +76,8 @@ enum Panel: Identifiable {
     let store: LibraryStore
     let usb: Chromatic
     var catalog = LibrarySnapshot()
+    var reviews = [String: [CouncilReview]]()
+    var boardError: String?
     var shelf = Shelf.all
     var query = ""
     var genre: String?
@@ -139,6 +145,7 @@ enum Panel: Identifiable {
                         for game in catalog.games where enabled(game) { check(game) }
                     }
                 } catch { self.error = error.localizedDescription }
+                loadReviews()
                 ready = true
             } while pendingRefresh
             scanning = false
@@ -146,6 +153,7 @@ enum Panel: Identifiable {
     }
 
     func open(_ shelf: Shelf) {
+        if shelf == .leaderboard { loadReviews() }
         self.shelf = shelf
         query = ""
         genre = nil
@@ -157,7 +165,7 @@ enum Panel: Identifiable {
         catalog.games.filter { game in
             if prefs.hidden.contains(game.id) { return shelf == .hidden }
             switch shelf {
-            case .all, .updating: return true
+            case .all, .updating, .leaderboard: return true
             case .recent: return prefs.played[game.id] != nil
             case .favorites: return prefs.favorites.contains(game.id)
             case .development: return game.status == "development" && game.project != nil

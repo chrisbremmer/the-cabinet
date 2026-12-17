@@ -146,6 +146,16 @@ final class LibraryUITests: XCTestCase {
         model.detail = nil
         model.prefs.list = true
         try await capture("list", 940, 650)
+        if let reviews = env["CABINET_VISUAL_COUNCIL"] {
+            try FileManager.default.copyItem(at: URL(fileURLWithPath: reviews), to: root.appendingPathComponent("council.json"))
+        }
+        model.open(.leaderboard)
+        XCTAssertNil(model.boardError)
+        try await capture("leaderboard")
+        for candidate in model.catalog.games.prefix(3) { model.rank(candidate) }
+        model.moveRank(game, by: 1)
+        model.setReason(.choices, for: game, enabled: true)
+        try await capture("compact-leaderboard", 940, 650)
         window.orderOut(nil)
     }
 }

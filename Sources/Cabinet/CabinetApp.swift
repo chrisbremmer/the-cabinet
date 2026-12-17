@@ -90,6 +90,11 @@ struct CabinetWindow: View {
                     Rectangle().fill(Color.hair).frame(width: 1)
                     if let id = model.detail, let game = model.catalog.games.first(where: { $0.id == id }) {
                         Detail(game: game).id(id)
+                    } else if model.shelf == .leaderboard {
+                        Leaderboard()
+                            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                                model.loadReviews()
+                            }
                     } else {
                         Browse()
                     }
@@ -144,7 +149,7 @@ struct Sidebar: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     Eyebrow("Library").padding(.leading, 13).padding(.bottom, 7)
-                    ForEach([Shelf.all, .favorites, .recent, .updating, .development, .released, .hidden], id: \.self) { shelf in
+                    ForEach([Shelf.all, .favorites, .leaderboard, .recent, .updating, .development, .released, .hidden], id: \.self) { shelf in
                         entry(shelf)
                     }
                     HStack {
@@ -187,7 +192,7 @@ struct Sidebar: View {
                 Image(systemName: shelf.symbol).frame(width: 18)
                 Text(shelf.name).lineLimit(1)
                 Spacer(minLength: 0)
-                if shelf != .recent && shelf != .updating {
+                if shelf != .recent && shelf != .updating && shelf != .leaderboard {
                     Text("\(model.games(on: shelf).count)").font(.system(size: 12, design: .rounded))
                         .foregroundStyle(active ? Color.honey : Color.muted)
                 }
