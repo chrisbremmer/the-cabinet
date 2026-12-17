@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cabinet Council"
+  short_description: "Play and review the games on your Cabinet leaderboard"
+  default_prompt: "Use $cabinet-council to play and review new or updated games in The Cabinet."
