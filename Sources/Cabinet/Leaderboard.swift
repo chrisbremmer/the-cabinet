@@ -326,6 +326,7 @@ private struct ReviewNotes: View {
                 }.scrollBounceBehavior(.basedOnSize)
             }
         }.frame(width: compact ? 408 : 450, height: compact ? 440 : 510)
+            .background(Color.surface.ignoresSafeArea())
     }
 
     private func identity(_ item: CouncilPoint) -> some View {
@@ -456,6 +457,7 @@ private struct ReviewGuide: View {
                 }.buttonStyle(ActionStyle(primary: true, compact: true))
             }
         }.lineSpacing(2).padding(20).frame(width: 385)
+            .background(Color.surface.ignoresSafeArea())
     }
 }
 
