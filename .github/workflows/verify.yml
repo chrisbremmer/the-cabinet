@@ -1,0 +1,26 @@
+name: Mac app checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Test native modules and simulated devices
+        run: swift test
+      - name: Exercise a new project in temporary storage
+        run: |
+          swift build --product cabinet-validate
+          CABINET_VALIDATOR="$PWD/.build/debug/cabinet-validate" python3 Starter/test_starter.py
+      - name: Build and verify an ad hoc application bundle
+        run: scripts/package

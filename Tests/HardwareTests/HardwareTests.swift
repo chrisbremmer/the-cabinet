@@ -37,6 +37,19 @@ final class HardwareTests: XCTestCase {
         XCTAssertEqual(after, 1, "Consumed device tokens cannot be reused.")
     }
 
+    func testExpiredEnumerationOffersNoWritableDevice() async throws {
+        let (device, fake, rom) = try await fixture(.expired)
+        XCTAssertTrue(device.devices.isEmpty)
+        let deadline = await fake.deadline
+        let stale = TargetDevice(player: 1, location: .init(bus_id: "simulated", port_chain: [2]),
+                                 deviceToken: "test-1", expiresAt: deadline)
+        XCTAssertFalse(stale.valid)
+        await device.write(rom, title: "Fixture", target: stale, authored: true, eraseAndWrite: true)
+        let writes = await fake.writes
+        XCTAssertEqual(writes, 0)
+        XCTAssertNil(device.lastWrite)
+    }
+
     func testOnlyOneWriteCanEnter() async throws {
         let (device, fake, rom) = try await fixture(.delayed)
         let target = try XCTUnwrap(device.devices.first)

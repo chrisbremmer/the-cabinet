@@ -6,7 +6,7 @@ import CryptoKit
 actor SimulatedPlugin: Plugin {
     enum Mode {
         case success, disconnected, failed, uncertain, badEvidence, lostReply, duplicate, delayed
-        case incomplete, notSent, lostDiscovery, unrelatedStatus
+        case expired, incomplete, notSent, lostDiscovery, unrelatedStatus
     }
     let mode: Mode
     var writes = 0
@@ -19,7 +19,7 @@ actor SimulatedPlugin: Plugin {
         self.mode = mode
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions.insert(.withFractionalSeconds)
-        deadline = formatter.string(from: Date().addingTimeInterval(300))
+        deadline = formatter.string(from: Date().addingTimeInterval(mode == .expired ? -1 : 300))
     }
 
     func call(_ call: PluginCall) async throws -> Data {
