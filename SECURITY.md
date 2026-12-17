@@ -8,4 +8,6 @@ Use trusted original homebrew. Validation is an integrity check. It cannot estab
 - Untrusted metadata never names a program to run. USB requests go through the installed plugin, with a restricted environment and the local ROM vault as the workspace. An app-level file lock complements vendor reservations. Preserve every unresolved attempt and recover it by original ID. See [hardware](HARDWARE.md). A missing or corrupt journal must never be worked around by deletion.
 - The application has no native Codex chat access. Keep personal paths, project inventories, credentials, game bytes, saves and device records out of public reports. Never share raw diagnostic logs without redaction.
 
+Version 1.0 uses a local library lock in addition to the hardware journal lock. Older copies do not participate, so quit all previews before upgrading. Local write receipts contain a private reference. Only share redacted evidence. The release ZIP is checked against an explicit file list. The accompanying checksum detects mismatches and does not provide Developer ID verification.
+
 Report security issues privately to the repository owner. Include the affected revision and a synthetic reproduction without personal files. Avoid public disclosure of sensitive details.

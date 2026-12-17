@@ -27,6 +27,20 @@ for program in Cabinet cabinet-validate; do
 done
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict --deep --verbose "$app"
-ditto -c -k --norsrc --keepParent "$app" "$out/The-Cabinet-macOS-$(uname -m).zip"
-shasum -a 256 "$out"/*.zip
+archive="The-Cabinet-macOS-$(uname -m).zip"
+ditto -c -k --norsrc --keepParent "$app" "$out/$archive"
+python3 - "$out/$archive" <<'PY'
+import stat, sys, zipfile
+
+allowed = {"Info.plist", "MacOS/Cabinet", "MacOS/cabinet-validate", "Resources/Cabinet.icns",
+           "Resources/binjgb-LICENSE.txt", "_CodeSignature/CodeResources"}
+expected = {"The Cabinet.app/Contents/" + name for name in allowed}
+folders = {p[:i+1] for p in expected for i,c in enumerate(p) if c == "/"}
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    names = archive.namelist()
+    if (len(names) != len(set(names)) or set(names) - folders != expected or
+        any(stat.S_ISLNK(item.external_attr >> 16) for item in archive.infolist()) or archive.testzip()):
+        raise SystemExit("Unexpected or damaged package contents. Refusing release.")
+PY
+(cd "$out" && shasum -a 256 "$archive" > "$archive.sha256" && shasum -a 256 -c "$archive.sha256" && cat "$archive.sha256")
 printf '%s\n' "$app"

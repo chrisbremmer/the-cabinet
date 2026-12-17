@@ -24,3 +24,11 @@ artifacts/
 *.zip
 .swiftpm/
 *.sav.*
+*.state
+*.rtc
+*.ram
+*.battery
+*.srm.*
+operations.json
+library.json
+preferences.json
