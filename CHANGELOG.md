@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.1 preview · 2026-12-17
+
+- Restored the macOS system utility directories in the ModRetro plugin's restricted search path.
+- Added guidance for local identity failures, including existing journal entries. Acknowledgment dismisses a closed failure without retrying it.
+- Tested executable lookup and simulated failure recovery. Physical cartridge writes remain unverified.
+
 ## 0.1.0 preview · 2026-12-17
 
 - Added the native macOS shelf, compact list, search, filters, favorites, collections, pins, version history and game detail pages.
