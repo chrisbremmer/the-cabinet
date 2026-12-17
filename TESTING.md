@@ -20,6 +20,7 @@ Set these environment variables only for trusted inputs. Absent values skip the 
 | CABINET_TEST_ROMS | Colon-separated paths to homebrew ROMs for live emulator smoke tests |
 | CABINET_VISUAL_ROOT | Local game parent folder |
 | CABINET_CAPTURE_DIR | Private output folder for the native library, detail, compact, list and simulated USB review and confirmation screenshots |
+| CABINET_VISUAL_COUNCIL | Optional private council report for leaderboard captures. The test uses a separate temporary player ranking. |
 | CABINET_COVERS | Optional private folder of cover overrides |
 | CABINET_RELEASE_PROJECT | Local game with a public GitHub repository and an older downloadable ROM release. This test contacts GitHub and imports into temporary storage. |
 
@@ -29,6 +30,8 @@ Build the validator and exercise the game template in isolation.
 swift build --product cabinet-validate
 CABINET_VALIDATOR="$PWD/.build/debug/cabinet-validate" python3 Starter/test_starter.py
 ```
+
+The [leaderboard](LEADERBOARD.md) tests cover migration, ordering, tag retention, hidden games, exact build selection, ties, partial runs, redirected files and atomic rejection of changed evidence. To exercise the optional council scripts with PyBoy 2.7.0 and Pillow, run `python3 -B Tests/CouncilTests/test_replay.py`. These fixtures do not need personal game data.
 
 ## Package acceptance
 

@@ -37,6 +37,7 @@ When upgrading, let any device operation finish and quit the old app before repl
 | Pin a version, read the controls and browse captures. | Remap buttons, connect a controller or take a screenshot. |
 
 - **Find a game.** Search with ⌘F, switch to the [compact list](docs/screenshots/list.png), or filter by favorites, recent play, collections and development status. Press ⌘R to refresh.
+- **Compare your picks.** On the current source build, [Leaderboard](LEADERBOARD.md) puts your order beside three agent reviews per game. Rank titles, tag what made them fun and click a score to read the votes. [Sample leaderboard](docs/screenshots/leaderboard.png)
 - **Keep a playable copy.** Imported builds are stored locally by SHA-256. You can play a previous build even when its source folder goes offline.
 - **Follow releases.** Open **Builds & project → Releases** for a linked public GitHub project. Choose whether to import an eligible ROM with a matching checksum. Automatic checks are opt-in.
 
@@ -45,7 +46,7 @@ When upgrading, let any device operation finish and quit the old app before repl
 | Area | Where it stands |
 | --- | --- |
 | [v1.0.0](https://github.com/chrisbremmer/the-cabinet/releases/tag/v1.0.0) | The Mac app, local player, project discovery, version history, USB review and manual save archive have shipped. |
-| [On main](CHANGELOG.md#unreleased) | Explicitly watched folders now refresh even under hidden parent directories. This fix is newer than the v1.0.0 download. |
+| [On main](CHANGELOG.md#unreleased) | The [leaderboard](LEADERBOARD.md), optional council workflow and refresh fix for explicitly watched nested folders are available from source. The v1.0.0 download predates these changes. |
 | [Next](ROADMAP.md) | Broader Mac, controller and accessibility testing. Developer ID signing, notarization and automatic updates remain open. |
 
 [Verification record](STATUS.md) · [Mac build and test runs](https://github.com/chrisbremmer/the-cabinet/actions/workflows/verify.yml) · [Changelog](CHANGELOG.md)
@@ -88,6 +89,6 @@ The Cabinet watches `~/Projects` and its direct children by default. Use **Add g
 | Integrate a game | [Manifest guide](MANIFEST.md) · [JSON schema](schema/cabinet.schema.json) |
 | Work on the app | [Architecture](ARCHITECTURE.md) · [Design](DESIGN.md) · [Security](SECURITY.md) |
 | Test or contribute | [Testing](TESTING.md) · [Contributing](CONTRIBUTING.md) · [Project instructions](AGENTS.md) |
-| Use optional Codex skills | [Game development](Skills/chromatic-game-development/SKILL.md) · [Library maintenance](Skills/cabinet-management/SKILL.md) |
+| Use optional Codex skills | [Game development](Skills/chromatic-game-development/SKILL.md) · [Library maintenance](Skills/cabinet-management/SKILL.md) · [Council reviews](Skills/cabinet-council/SKILL.md) |
 
 To use either skill, install its folder with the Codex skill installer and start a new session. Ask for `$chromatic-game-development` to create a game or `$cabinet-management` to audit a collection.

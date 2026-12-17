@@ -24,4 +24,6 @@ Choose SwiftUI with AppKit for desktop integration and a pinned, locally compile
 
 The installed ModRetro plugin's **Play your game on a Chromatic**, **Public tools** section documents the persistent device MCP client and workspace boundary. The [official updater](https://support.modretro.com/en_us/chromatic-firmware-updater-ryhoYnzCx) handles activation and compatible save transfers. The [binjgb source](https://github.com/binji/binjgb) supplies a portable in-memory core. Release metadata follows [GitHub's release API](https://docs.github.com/en/rest/releases/releases).
 
+The [leaderboard](LEADERBOARD.md) joins player positions by game ID and council reviews by game ID plus the selected ROM digest. A separate local validator merges review evidence under a writer lock. The app never launches the external review workflow or accepts scores from a game manifest.
+
 The local inventory and test captures stay outside source control. The game contract, player, USB client and presentation have separate targets so a platform port can reuse the schema and emulator.

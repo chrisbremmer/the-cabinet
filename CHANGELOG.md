@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add a local leaderboard with independent player ordering, optional fun tags and build-specific council reviews. View all three opinions and see which playthroughs reached an ending.
+- Add an optional Codex skill for fresh emulator playthroughs, independent replay checks and alternate controller trials. Keep the leaderboard usable offline.
+
 - Refresh a nested game folder when it is watched explicitly, even if a parent watch normally skips its hidden ancestors. Neighboring private folders remain excluded.
 
 ## 1.0.0 · 2026-12-17
