@@ -1,9 +1,16 @@
-# Project handoff · 0.1.1 preview
+# Project handoff · 1.0.0
 
-The SwiftPM targets build a macOS 14+ app and a stand-alone manifest validator. The game projects own their metadata. The Cabinet owns only private copies, selections, archives and preferences. See [the architecture](ARCHITECTURE.md), [manifest](MANIFEST.md), [player](EMULATOR.md), [USB rules](HARDWARE.md) and [test guide](TESTING.md).
+The Cabinet is ready for local use on macOS 14 or newer. The Apple Silicon release is ad hoc signed. Developer ID signing, notarization and automatic updates remain future work.
 
-The native library, embedded emulator, public GitHub releases, confirmed installation workflow and game starter are implemented. USB verification beyond discovery and ROM inspection is simulated. No physical write, cartridge read-back, on-device boot, save transfer, physical controller or speaker qualification is claimed. This is an ad hoc local build. Distribution signing and notarization remain open.
+## Starting another game
 
-The 0.1.1 launcher restores system utility lookup for the vendor process. Tests cover the restricted environment and simulated identity failures across relaunch. A successful lookup alone cannot confirm that the vendor's identity check or a cartridge write will succeed. See [recovery guidance](HARDWARE.md#if-the-tool-could-not-determine-the-current-user-id).
+Use the [game development skill](Skills/chromatic-game-development/SKILL.md) and [starter](Starter/README.md) in a separate game repository. The manifest makes an unbuilt project discoverable. Publish the exact tested candidate with its SHA-256. The Cabinet watches for the manifest change. Keep the app and game histories independent. See [architecture](ARCHITECTURE.md), [manifest](MANIFEST.md), [player](EMULATOR.md), [USB](HARDWARE.md) and [testing](TESTING.md).
 
-Before further changes run the tests, review the privacy boundary and check the package on a Mac. Keep personal QA material outside Git. The next hardware qualification requires separate authorization for the exact target, binary and erase risk. Never interpret this handoff as that authorization.
+## Release evidence
+
+- The local release run passed 47 Swift tests with optional coverage enabled and four starter tests. The package was inspected at standard and compact sizes. The archive carries only the Mac app, validator, icon, bundle metadata, signature and emulator notice.
+- A user-operated write during the preview received a matching vendor success result. The 1.0 release tests used simulated writes and verified receipt presentation, reconnect, refusal and recovery. No new cartridge write was performed for the release.
+- Neither USB discovery nor a saved receipt establishes current cartridge contents. Read-back, console boot, physical controls, speaker output and cartridge save compatibility remain unverified. Save archive imports are manual.
+- Preserve the pending operation and private app data across upgrades. Never replay a write. A new physical test requires direct authorization for the intended device, exact homebrew artifact and erase risk.
+
+Before a future release run the full tests and review the packaged app on a Mac. Keep personal QA material outside Git. Track remaining work in the [roadmap](ROADMAP.md).

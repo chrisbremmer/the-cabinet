@@ -1,10 +1,19 @@
 # Changes
 
+## 1.0.0 · 2026-12-17
+
+- Shipped the native macOS library, embedded player, USB review and game starter as one local-first release.
+- Separated a new vendor success screen from historical write records. New receipts keep the exact digest and private operation reference. Conflicting results remain blocked for original-request recovery.
+- Protected library data against simultaneous app copies. Kept emulator saves and screenshots available when an imported ROM gains a matching game project.
+- Made development publishing recoverable after interruption and required the tested digest. Verified a new game from scaffolding through offline playback.
+- Added package content checks and a companion SHA-256 file. The Apple Silicon build is ad hoc signed and has no notarization.
+- A user-operated preview write subsequently received a matching vendor success result. Release tests used simulated writes. Physical boot, play and save transfer remain unverified.
+
 ## 0.1.1 preview · 2026-12-17
 
 - Restored the macOS system utility directories in the ModRetro plugin's restricted search path.
 - Added guidance for local identity failures, including existing journal entries. Acknowledgment dismisses a closed failure without retrying it.
-- Tested executable lookup and simulated failure recovery. Physical cartridge writes remain unverified.
+- Tested executable lookup and simulated failure recovery. These tests did not exercise physical cartridge writes.
 
 ## 0.1.0 preview · 2026-12-17
 

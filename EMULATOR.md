@@ -25,6 +25,8 @@ The app keeps raw emulator RAM under its private application support folder in `
 
 **Show saves** reveals the folder in Finder. To recover a prior version, close playback, make a separate backup of the folder and move the newer files out of it, retaining their original names. The next launch loads the highest remaining sequence only if size and digest match. A failed integrity check stops loading. Emulator data is never transferred to a cartridge. Distinct ROM hashes get separate histories, even when a manifest declares save compatibility.
 
+When a loose import later matches a project, the player looks for the same digest in its original import folder. It uses that history in place if the project has no saves for the build. Existing project histories take precedence even when damaged. The gallery includes matching imported captures. No save is moved or overwritten during discovery.
+
 ## Implementation and trust
 
 SwiftPM compiles the native C core from [binjgb at 666cb0c](https://github.com/binji/binjgb/tree/666cb0c8cd52b9a34fcea8f4b3ff00f26dcba447) with a narrow [C interface](Sources/CBinjGB/include/CabinetCore.h). The upstream [MIT license](Sources/CBinjGB/LICENSE.txt) must accompany source and app distributions. No boot ROM, game assets or plugin runtime are bundled with the core. The alternative [SameBoy core](https://github.com/LIJI32/SameBoy) has a more involved boot ROM build. [PyBoy](https://github.com/Baekalfen/PyBoy) works well for authoring and headless review but adds Python deployment and LGPL distribution requirements.

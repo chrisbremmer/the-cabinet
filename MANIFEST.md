@@ -63,6 +63,8 @@ The CLI also accepts multiple project paths. Normal mode checks the schema, fiel
 
 Build outside the watched `dist` directory or write a temporary file with a non-ROM extension. Verify the finished binary, then rename it into place on the same filesystem. Publish manifest updates by atomic rename as well. Both the runtime and validator check the standard [Game Boy header](https://gbdev.io/pandocs/The_Cartridge_Header.html), exact ROM size, logo digest, header and global checksums, supported mapper and RAM codes. Header validation does not prove gameplay correctness. Files with an omitted global checksum are rejected.
 
+New starter projects alternate between two files under `dist/development/`. Only the active path is declared. The scanner reads the manifest and checks loose files at the top level of `dist`, so a staged development file becomes visible only after the manifest changes. The publisher requires the SHA-256 of the tested candidate. Other project layouts remain supported.
+
 ## How discovery works
 
 The app inspects configured project folders and their direct children. Dependency, cache and hidden folders are excluded. Linked worktrees with file-based `.git` pointers are skipped. When metadata is absent, `dist/*.gb` and `dist/*.gbc` work as a legacy fallback. Projects with `game/project.gbsproj` can also expose numbered `-m*` and `-v*` milestones under `game/build`. The scanner considers at most 128 extra ROMs in each folder. A manifest can designate exact paths elsewhere in the repository. No build scripts, extensions, Git commands or project plugins execute during discovery.

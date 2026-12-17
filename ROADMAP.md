@@ -1,16 +1,17 @@
 # Roadmap
 
-## Available in the first preview
+## Shipped in 1.0
 
-Native library, automatic local onboarding, annotated game versions, a private ROM vault, in-app emulation, GitHub release checks and a confirmed ModRetro installation path. The starter and scoped skills support future game repositories.
+Native macOS library, automatic project discovery, validated local versions, offline emulation, optional GitHub imports, consent-based ModRetro installation and manual save archives. A game starter and two focused skills support future projects. See [release evidence](STATUS.md).
 
-## Qualification before a stable distribution
+## Next development cycle
 
-- With the owner’s explicit device-specific permission, qualify a physical write, power-cycle boot, audio, play and loss warnings. Retain redacted evidence. Keep manual save transfers independent until compatibility is established.
-- Validate physical controllers, extended audio sessions, sleep and reconnect, macOS accessibility and additional Mac models.
-- Measure indexing on large watch roots and introduce incremental revalidation if needed. Add explicit vault cleanup with preview and recovery.
-- Evaluate Developer ID signing, notarization and a trusted update path. Keep offline use and consent boundaries unchanged.
+- Use the starter for the next original game. Check discovery before its first build and after a tested candidate replaces the current version.
+- During ordinary owner play, check a cold boot, controls, sound and one representative route. No new write is required for a game already on the cartridge.
+- Keep cartridge switching and physical save restoration separate from app QA. Only undertake them with specific authorization. Preserve a backup before any potentially destructive test where supported.
+- Test controllers, long audio sessions, sleep and reconnection, VoiceOver and additional Macs. Measure indexing on large watch roots before considering incremental revalidation.
+- Evaluate Developer ID signing, notarization, trusted updates and a recoverable vault cleanup flow.
 
 ## External dependencies
 
-Monitor ModRetro’s supported tools for read-back, live contents and save transfer. Review compatibility before exposing additional actions. Add explicit session links only through a documented Codex interface with user-controlled local bindings.
+Monitor ModRetro’s supported tools for independent read-back, live cartridge contents and save transfer. Confirm compatibility before offering new actions. Add session links only through documented Codex interfaces and user-controlled local bindings.
