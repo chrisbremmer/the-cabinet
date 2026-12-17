@@ -24,7 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 @main struct CabinetApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var library = Library(usbEnabled: !CommandLine.arguments.contains("--no-usb"))
+    @State private var session = LibrarySession(usbEnabled: !CommandLine.arguments.contains("--no-usb"))
+    private var library: Library? { session.library }
 
     private func size(_ width: CGFloat, _ height: CGFloat) {
         guard let window = NSApp.mainWindow, !window.styleMask.contains(.fullScreen) else { return }
@@ -33,13 +34,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     var body: some Scene {
         Window("The Cabinet", id: "main") {
-            CabinetWindow().environment(library)
-                .onAppear {
-                    delegate.library = library
-                    library.start()
-                    NSApp.setActivationPolicy(.regular)
-                    NSApp.activate(ignoringOtherApps: true)
-                }
+            if let library {
+                CabinetWindow().environment(library)
+                    .onAppear {
+                        delegate.library = library
+                        library.start()
+                        NSApp.setActivationPolicy(.regular)
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
+            } else {
+                ContentUnavailableView("Library unavailable", systemImage: "lock",
+                                       description: Text(session.failure))
+            }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1220, height: 790)
@@ -47,21 +53,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             CommandGroup(after: .sidebar) {
                 Button("Standard Window Size") { size(1220, 790) }
                     .keyboardShortcut("1", modifiers: [.command, .option])
-                    .disabled(library.panel != nil)
+                    .disabled(library == nil || library?.panel != nil)
                 Button("Compact Window Size") { size(940, 650) }
                     .keyboardShortcut("2", modifiers: [.command, .option])
-                    .disabled(library.panel != nil)
+                    .disabled(library == nil || library?.panel != nil)
             }
             CommandGroup(replacing: .newItem) {
-                Button("Import ROM…") { library.picker() }.keyboardShortcut("o")
-                    .disabled(library.playing != nil || library.panel != nil)
-                Button("Watch Folder…") { library.picker(folder: true) }.keyboardShortcut("o", modifiers: [.command, .shift])
-                    .disabled(library.playing != nil || library.panel != nil)
-                Button("Refresh Library") { library.refresh() }.keyboardShortcut("r")
+                Button("Import ROM…") { library?.picker() }.keyboardShortcut("o")
+                    .disabled(library == nil || library?.playing != nil || library?.panel != nil)
+                Button("Watch Folder…") { library?.picker(folder: true) }.keyboardShortcut("o", modifiers: [.command, .shift])
+                    .disabled(library == nil || library?.playing != nil || library?.panel != nil)
+                Button("Refresh Library") { library?.refresh() }.keyboardShortcut("r").disabled(library == nil)
             }
             CommandGroup(replacing: .appSettings) {
-                Button("Library Settings…") { library.panel = .settings }.keyboardShortcut(",")
-                    .disabled(library.playing != nil || library.panel != nil)
+                Button("Library Settings…") { library?.panel = .settings }.keyboardShortcut(",")
+                    .disabled(library == nil || library?.playing != nil || library?.panel != nil)
             }
         }
     }
@@ -75,7 +81,7 @@ struct CabinetWindow: View {
         Group {
             if let playing = model.playing {
                 GamePlayer(rom: playing.build.rom, sha256: playing.build.sha256, title: playing.game.title + " · " + playing.build.label,
-                           saveRoot: model.saveRoot(playing.game), onClose: { model.playing = nil },
+                           saveRoot: model.saveRoot(playing), onClose: { model.playing = nil },
                            onStarted: { model.prefs.played[playing.game.id] = Date() })
                     .id(playing.id)
             } else {

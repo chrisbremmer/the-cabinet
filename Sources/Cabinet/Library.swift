@@ -1,5 +1,6 @@
 import SwiftUI
 import CabinetCore
+import Darwin
 import Hardware
 import UniformTypeIdentifiers
 
@@ -201,11 +202,72 @@ enum Panel: Identifiable {
         return FileManager.default.fileExists(atPath: override.path) ? override : game.cover
     }
 
-    func saveRoot(_ game: Game) -> URL { root.appendingPathComponent("Player/\(game.id)") }
+    private func importRoot(_ digest: String) -> URL? {
+        guard digest.utf8.count == 64, digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+        else { return nil }
+        return root.appendingPathComponent("Player/imported-" + digest, isDirectory: true)
+    }
+
+    /// A loose import can acquire a project ID while the emulator is running.
+    /// Keep its history in place and prefer any existing named-game save, even a damaged one.
+    func saveRoot(_ item: Selection) -> URL {
+        let named = root.appendingPathComponent("Player/" + item.game.id, isDirectory: true)
+        let digest = item.build.sha256
+        guard let imported = importRoot(digest), named != imported else { return named }
+        func hasHistory(_ folder: URL) -> Bool? {
+            var remaining = 4096
+            return visitPlayerFiles(folder.appendingPathComponent(digest), remaining: &remaining) { name, regular in
+                guard name.hasSuffix(".sav") else { return false }
+                return regular || folder == named
+            }
+        }
+        return hasHistory(imported) == true && hasHistory(named) == false ? imported : named
+    }
+
     func captures(_ game: Game) -> [URL] {
-        let path = saveRoot(game).appendingPathComponent("Screenshots")
-        return ((try? FileManager.default.contentsOfDirectory(at: path, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.pathExtension == "png" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+        let named = root.appendingPathComponent("Player/" + game.id, isDirectory: true)
+        var captures = [String: URL]()
+        var remaining = 4096
+        func collect(_ folder: URL, digest: String? = nil) {
+            let directory = folder.appendingPathComponent("Screenshots", isDirectory: true)
+            _ = visitPlayerFiles(directory, remaining: &remaining) { name, regular in
+                guard regular, name.hasSuffix(".png"), captures[name] == nil else { return false }
+                if let digest, !name.hasPrefix(digest + "-") { return false }
+                captures[name] = directory.appendingPathComponent(name, isDirectory: false)
+                return false
+            }
+        }
+        collect(named)
+        for build in game.builds.prefix(256) where remaining > 0 {
+            if let imported = importRoot(build.sha256), imported != named {
+                collect(imported, digest: build.sha256)
+            }
+        }
+        return captures.values.sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+
+    /// Only inspect direct children of the expected private folder. A nil result means
+    /// access failed or the budget ran out, so never use that to infer a missing save.
+    private func visitPlayerFiles(_ folder: URL, remaining: inout Int, _ match: (String, Bool) -> Bool) -> Bool? {
+        let path = folder.path
+        let local = path.hasPrefix("/var/") || path.hasPrefix("/tmp/") ? "/private" + path : path
+        let fd = Darwin.open(local, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard fd >= 0 else { return errno == ENOENT ? false : nil }
+        guard let directory = fdopendir(fd) else { close(fd); return nil }
+        defer { closedir(directory) }
+        while remaining > 0 {
+            errno = 0
+            guard let entry = readdir(directory) else { return errno == 0 ? false : nil }
+            remaining -= 1
+            let name = withUnsafeBytes(of: &entry.pointee.d_name) { bytes in
+                String(decoding: bytes.prefix(Int(entry.pointee.d_namlen)), as: UTF8.self)
+            }
+            guard !name.hasPrefix(".") else { continue }
+            var info = stat()
+            let regular = fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 && info.st_mode & S_IFMT == S_IFREG
+            if match(name, regular) { return true }
+        }
+        return nil
     }
 
     func add(_ urls: [URL], game: Game? = nil) {

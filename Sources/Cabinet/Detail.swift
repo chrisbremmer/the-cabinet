@@ -59,7 +59,9 @@ struct Detail: View {
                                     .foregroundStyle(Color.honey)
                             }
                             if game.project != nil && !game.available {
-                                Text("Project unavailable · Local copy playable offline").foregroundStyle(Color.muted)
+                                Text(build != nil ? "Project unavailable · Local copy playable offline" :
+                                     game.builds.isEmpty ? "Project unavailable · No valid local build" :
+                                     "Project unavailable · Select a local version").foregroundStyle(Color.muted)
                             }
                             if let date = model.prefs.played[game.id] {
                                 Text("Last played here " + date.formatted(.relative(presentation: .named))).foregroundStyle(Color.muted)
