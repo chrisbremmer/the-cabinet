@@ -64,7 +64,7 @@ struct Leaderboard: View {
         return VStack(spacing: 0) {
             HStack(spacing: gap) {
                 heading("Agent council", symbol: "person.3.fill", color: .fresh, count: councilRanks.count,
-                        total: total, hint: councilRanks.isEmpty ? "See the review guide to get started." : "Select a score to read the votes.")
+                        total: total, hint: councilRanks.isEmpty ? "See the review guide to get started." : "Select a score to explore feedback.")
                 heading("My ranking", symbol: "person.fill", color: .honey, count: myRanks.count,
                         total: total, hint: !search.isEmpty ? "Moves affect your full ranking." :
                             myRanks.isEmpty ? "Rank your favorite first." : "Use arrows to reorder and … to tag what’s fun.")
@@ -150,7 +150,7 @@ private struct Standing: View {
             }
             if game.builds.isEmpty { return "No build yet" }
             if model.selection(game) == nil { return "Choose a build" }
-            return outdated ? "Different build reviewed" : "Awaiting review"
+            return outdated ? "Unranked build" : "Awaiting review"
         case .mine(_, let other):
             let comparison = other.map { "Council #\($0)" } ?? game.category
             return tags.isEmpty ? comparison : comparison + " · \(tags.count) " + (tags.count == 1 ? "tag" : "tags")
@@ -187,8 +187,8 @@ private struct Standing: View {
                 .accessibilityValue(tags.joined(separator: ", "))
                 .help(([game.title, subtitle] + tags).joined(separator: " · "))
             switch side {
-            case .council(let entry, _):
-                if let entry { reviewButton(entry) }
+            case .council(let entry, let outdated):
+                if entry != nil || outdated { reviewButton(entry) }
             case .mine(let last, _):
                 personalControls(last)
             }
@@ -202,17 +202,22 @@ private struct Standing: View {
             .contextMenu { GameMenu(game: game) }
     }
 
-    private func reviewButton(_ entry: CouncilEntry) -> some View {
-        let score = rank == nil ? nil : entry.review.score.formatted(.number.precision(.fractionLength(1)))
+    private func reviewButton(_ entry: CouncilEntry?) -> some View {
+        let score = rank == nil ? nil : entry?.review.score.formatted(.number.precision(.fractionLength(1)))
+        let title = score ?? (entry == nil ? "History" : "Notes")
+        let hint = score.map { "\($0) out of 10 · Read feedback" } ??
+            (entry == nil ? "Read reviews of other builds" : "Read partial playthrough notes")
         return Button { notes = true } label: {
             HStack(spacing: 5) {
-                Text(score ?? "Notes").font(.display(score == nil ? 13 : 18)).monospacedDigit()
+                Text(title).font(.display(score == nil ? 13 : 18)).monospacedDigit()
                 Image(systemName: "chevron.right").font(.caption.weight(.bold))
             }.padding(.horizontal, 9).frame(height: 32)
                 .foregroundStyle(Color.fresh).background(Color.fresh.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
-        }.fixedSize().help(score.map { "\($0) out of 10 · Read the votes" } ?? "Partial playthrough notes")
-            .accessibilityLabel(score.map { "Read review for \(game.title), \($0) out of 10" } ?? "Read notes for \(game.title)")
-            .popover(isPresented: $notes) { ReviewNotes(entry: entry, score: score) }
+        }.fixedSize().help(hint).accessibilityLabel("\(game.title), \(hint)")
+            .popover(isPresented: $notes) {
+                let history = model.reviewHistory(game)
+                ReviewNotes(title: game.title, history: history, compact: compact).id(history.selectedSHA256)
+            }
     }
 
     @ViewBuilder private func personalControls(_ last: Int) -> some View {
@@ -262,37 +267,168 @@ private struct Standing: View {
 }
 
 private struct ReviewNotes: View {
-    let entry: CouncilEntry
-    let score: String?
+    let title: String
+    let history: CouncilHistory
+    let compact: Bool
+    @State private var digest: String?
+
+    init(title: String, history: CouncilHistory, compact: Bool) {
+        self.title = title
+        self.history = history
+        self.compact = compact
+        _digest = State(initialValue: history.current?.review.sha256)
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(entry.game.title).font(.display(20))
-                    Spacer()
-                    if let score { Text("\(score) / 10").font(.display(17)).foregroundStyle(Color.fresh).fixedSize() }
+        let point = history.points.first { $0.review.sha256 == digest }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    Text(title).font(.display(20)).lineLimit(2).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    if point != nil, history.points.count > 1 || history.current == nil {
+                        Button { digest = nil } label: {
+                            Label("History (\(history.points.count))", systemImage: "clock.arrow.circlepath")
+                        }.buttonStyle(ActionStyle(compact: true)).fixedSize()
+                    }
                 }
-                Text(entry.build.label + "  ·  SHA-256 " + entry.build.sha256.prefix(12) + "…")
-                    .font(.micro).foregroundStyle(Color.muted)
-                Text(entry.review.summary)
-                Divider()
-                Eyebrow(score == nil ? "Partial emulator run" : "Emulator playthrough")
-                Text(entry.review.coverage)
-                if score == nil {
-                    Text("Pending a full run before ranking.").foregroundStyle(Color.muted)
+                if history.current == nil {
+                    Text(history.selectedSHA256.isEmpty ? "Unranked · No build selected" :
+                            "Unranked · Awaiting review for \(history.selectedSHA256.prefix(12))…")
+                        .foregroundStyle(Color.honey)
+                }
+                if let point {
+                    identity(point)
                 } else {
-                    Divider()
-                    Eyebrow("Council votes")
-                    ForEach(entry.review.votes.indices, id: \.self) { index in
-                        let vote = entry.review.votes[index]
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("\(vote.judge)  ·  \(vote.score)/10").fontWeight(.semibold).foregroundStyle(Color.fresh)
-                            Text(vote.reason)
+                    Eyebrow("Review history · Newest first")
+                    Text("Changes compare each build with the previous scored ROM. Open a review to see its feedback.")
+                        .foregroundStyle(Color.muted)
+                }
+            }.padding(.horizontal, 18).padding(.vertical, 14)
+            Divider()
+            if let point {
+                CouncilFeedback(point: point, selectedSHA256: history.selectedSHA256).id(point.review.sha256)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(history.points.reversed(), id: \.review.sha256) { item in
+                            Button { digest = item.review.sha256 } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 7) {
+                                        identity(item)
+                                        CouncilScore(point: item)
+                                    }.frame(maxWidth: .infinity, alignment: .leading)
+                                    Image(systemName: "chevron.right").foregroundStyle(Color.muted)
+                                }.padding(12).background(Color.raised, in: RoundedRectangle(cornerRadius: 9))
+                            }.buttonStyle(.plain).accessibilityHint("Read feedback for this ROM")
+                        }
+                    }.padding(12)
+                }.scrollBounceBehavior(.basedOnSize)
+            }
+        }.frame(width: compact ? 408 : 450, height: compact ? 440 : 510)
+    }
+
+    private func identity(_ item: CouncilPoint) -> some View {
+        let selected = item.review.sha256 == history.selectedSHA256
+        return HStack(spacing: 7) {
+            Text(selected ? "Selected" : "Other ROM").foregroundStyle(selected ? Color.fresh : Color.iris).fixedSize()
+            Text(item.buildLabel).lineLimit(1).help(item.buildLabel)
+            Spacer(minLength: 0)
+            Text("SHA-256 \(item.review.sha256.prefix(12))…").fixedSize().help(item.review.sha256)
+        }.font(.micro).foregroundStyle(Color.muted)
+    }
+}
+
+private struct CouncilScore: View {
+    let point: CouncilPoint
+    var body: some View {
+        if let score = point.scoreText {
+            HStack(spacing: 10) {
+                Text("\(score) / 10").font(.display(17)).foregroundStyle(Color.fresh)
+                if let delta = point.deltaText {
+                    Text(delta).bold().foregroundStyle((point.delta ?? 0) < 0 ? Color.honey : Color.fresh)
+                    Spacer(minLength: 0)
+                    ForEach(["Feel", "Depth", "Replay"], id: \.self) { judge in
+                        if let change = point.seatChanges[judge] {
+                            Text("\(judge) \(change.formatted(.number.sign(strategy: .always())))")
                         }
                     }
                 }
-            }.lineSpacing(2).textSelection(.enabled).padding(20)
-        }.frame(width: 365, height: score == nil ? 270 : 440).scrollBounceBehavior(.basedOnSize)
+            }.font(.system(size: 12, weight: .medium)).monospacedDigit().accessibilityElement(children: .combine)
+        } else {
+            Text("Partial playthrough · Unranked").fontWeight(.semibold).foregroundStyle(Color.honey)
+        }
+    }
+}
+
+private struct CouncilFeedback: View {
+    let point: CouncilPoint
+    let selectedSHA256: String
+    @State private var copied: Bool?
+    var body: some View {
+        let review = point.review
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        CouncilScore(point: point)
+                        if let previous = point.previousSHA256 {
+                            Text("Changes from previous scored ROM · \(previous.prefix(12))…")
+                                .font(.caption).foregroundStyle(Color.muted).help(previous)
+                        }
+                    }
+                    if let experiment = review.experiment {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Eyebrow("Next experiment").accessibilityAddTraits(.isHeader)
+                            suggestion("Keep", experiment.keep, .fresh)
+                            suggestion("Change", experiment.change, .honey)
+                            suggestion("Test", experiment.test, .iris)
+                        }.padding(12).background(Color.raised, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    Text(review.summary)
+                    Divider()
+                    Eyebrow(point.score == nil ? "Partial emulator run" : "Emulator playthrough")
+                    Text(review.coverage)
+                    if point.score == nil {
+                        Text("Pending a full run before ranking.").foregroundStyle(Color.muted)
+                    } else {
+                        Divider()
+                        Eyebrow("Council votes")
+                        ForEach(review.votes, id: \.judge) { vote in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(vote.judge)  ·  \(vote.score)/10").fontWeight(.semibold).foregroundStyle(Color.fresh)
+                                Text(vote.reason)
+                            }
+                        }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).lineSpacing(2).textSelection(.enabled).padding(18)
+            }.scrollBounceBehavior(.basedOnSize)
+            Divider()
+            HStack {
+                Text(copied == false ? "Couldn’t copy feedback." : "Paste into this game’s Codex project.")
+                    .font(.callout).foregroundStyle(copied == false ? Color.honey : Color.muted)
+                Spacer()
+                Button {
+                    if let feedback = try? point.projectFeedback(selectedSHA256: selectedSHA256) {
+                        NSPasteboard.general.prepareForNewContents(with: .currentHostOnly)
+                        copied = NSPasteboard.general.setString(feedback, forType: .string)
+                    } else {
+                        copied = false
+                    }
+                    AccessibilityNotification.Announcement(copied == true ? "Feedback copied" : "Couldn’t copy feedback").post()
+                } label: {
+                    Label(copied == true ? "Copied" : "Copy feedback", systemImage: copied == true ? "checkmark" : "doc.on.doc")
+                }.buttonStyle(ActionStyle(primary: true, compact: true)).fixedSize()
+                    .help("Copy this review and its ROM identity to this Mac’s clipboard")
+            }.padding(.horizontal, 18).padding(.vertical, 12)
+        }
+    }
+
+    private func suggestion(_ label: String, _ text: String, _ color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label).bold().foregroundStyle(color).frame(width: 54, alignment: .leading)
+            Text(text).frame(maxWidth: .infinity, alignment: .leading)
+        }.accessibilityElement(children: .combine)
     }
 }
 
@@ -303,7 +439,7 @@ private struct ReviewGuide: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Review guide").font(.display(20))
             Text("Three agents use controller replays to score each finished game or full arcade run from 1 to 10. Their average sets the order. Ties use the median, then title.")
-            Text("Reviews apply to the selected build. Your ranking follows the game across versions.")
+            Text("Scores follow the selected ROM. Open a score to copy feedback into the game’s Codex project. History compares reviewed builds. Your ranking follows the game across versions.")
             Divider()
             Text("Choose “What made it fun?” in a ranked game’s menu to tag your favorites. Jam scouts can use your order and tags as private design feedback. Judges score games independently.")
             Divider()
