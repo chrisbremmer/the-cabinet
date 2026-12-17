@@ -6,7 +6,7 @@ import CryptoKit
 actor SimulatedPlugin: Plugin {
     enum Mode {
         case success, disconnected, failed, uncertain, badEvidence, lostReply, duplicate, delayed
-        case expired, incomplete, notSent, lostDiscovery, unrelatedStatus
+        case expired, incomplete, notSent, lostDiscovery, unrelatedStatus, identityUnavailable
     }
     let mode: Mode
     var writes = 0
@@ -66,6 +66,13 @@ actor SimulatedPlugin: Plugin {
             body["result"] = ["rom": try JSONSerialization.jsonObject(with: encoder.encode(rom)),
                 "selectedDevice": try JSONSerialization.jsonObject(with: encoder.encode(target))]
             switch mode {
+            case .identityUnavailable:
+                body["success"] = false
+                body["state"] = "failed"
+                body["cartridgeWrite"] = "outcome-unverified"
+                body["result"] = nil
+                body["error"] = ["message": "Simulated local identity failure",
+                                 "details": ["vendorCode": "user.identity_unavailable"]] as [String: Any]
             case .failed, .disconnected:
                 body["success"] = false
                 body["state"] = "failed"

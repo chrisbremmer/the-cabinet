@@ -50,7 +50,7 @@ public final class Chromatic: ObservableObject {
     @Published private(set) public var busy = false
     @Published private var ledger = Ledger()
     private let plugin: Plugin
-    private var disabled = false
+    private(set) var disabled = false
     private let vault: URL
     private let journal: URL
     private var watcher: Task<Void, Never>?
@@ -78,6 +78,12 @@ public final class Chromatic: ObservableObject {
     var lastWrite: String? { ledger.lastWrite }
     var lastFailure: String? { ledger.lastFailure }
     var requiresAcknowledgment: Bool { lastFailure != nil && ledger.acknowledged != true }
+    var failureGuidance: String? {
+        // Older journals store the vendor code inline. Keep that evidence intact.
+        guard requiresAcknowledgment, let lastFailure,
+              lastFailure.split(whereSeparator: \.isWhitespace).contains("user.identity_unavailable") else { return nil }
+        return "ModRetro couldn’t identify this Mac or its user. Keep the reference above. If the error persists with the latest app and plugin, contact ModRetro support."
+    }
     var saves: SaveArchive { SaveArchive(root: journal.deletingLastPathComponent().appendingPathComponent("Cart Clinic")) }
 
     public convenience init(vault: URL, enabled: Bool = true) {

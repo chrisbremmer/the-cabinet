@@ -7,6 +7,8 @@ Run `swift test` at the project root. No physical device is required. The defaul
 - HardwareTests cover selection, expiry, duplicate players, disconnects, consent, concurrent attempts, refusal, lost replies, uncertain outcomes, original-request recovery and archive integrity. The end-to-end test creates a project under a live watcher, observes its empty development build list, publishes a valid ROM and opens the resulting vault digest in the real player. A simulated device inspects and writes the same digest and reports a matching result while physical play remains unverified.
 - IntegrationTests cover browsing, local preferences, missing pins, selection changes during review, startup with USB disabled, GitHub asset eligibility and optional real UI rendering and release import.
 
+The plugin launch test runs only `/usr/bin/which` with the app's restricted child environment. It verifies that macOS system utilities resolve ahead of Homebrew without executing them or reading a machine identifier. A synthetic identity error checks that relaunch, refresh and acknowledgment preserve the original failure and never repeat a write.
+
 ## Optional coverage
 
 Set these environment variables only for trusted inputs. Absent values skip the corresponding tests. Use a private, existing output directory for screenshots.

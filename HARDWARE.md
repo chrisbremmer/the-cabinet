@@ -37,6 +37,12 @@ The app stores a caller-generated ID atomically before requesting any operation.
 
 Only the original `device.operation_status` is polled by operation ID, or by the original request ID after a missing first reply. A closed failure may still have altered the cartridge. Acknowledge it and review its guidance before any new request. Unknown or contradictory results block further device operations. Use **Check original status**. If the outcome remains unresolved, retain the reference and contact support. Never remove reservations or journals to force a new operation. The app never retries a write, resets hardware or installs drivers. Its private journal lives under the library's `Chromatic` folder. The plugin manages its own journal independently. Keep both private.
 
+### If the tool could not determine the current user ID
+
+For `user.identity_unavailable`, keep the failure reference and the original result. The message concerns identity on the Mac. It does not establish a bad ROM, a Developer Mode issue or the current contents of the cartridge. Version 0.1.0 omitted macOS system utility directories from the plugin's search path. Quit and reopen the updated app to start a fresh plugin process. If the error persists on current versions, contact ModRetro support with the error code. Keep raw logs private.
+
+**Acknowledge failure** dismisses a closed failure without retrying it. The reference remains in the local journal until another result replaces it. Review the risk to any existing save before considering a separate, newly authorized write. **Refresh** checks for devices. Choose the target again and stop at review if you only want to check the connection.
+
 ## Implementation and verification boundaries
 
 The local interface follows [MCP stdio](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) and the installed plugin's `docs/chromatic-device-testing.md`, `skills/chromatic-deployment/SKILL.md`, and `.mcp.json`. The installed plugin's `THIRD_PARTY_NOTICES.md` and `third-party/chromatic-cli/NOTICE.md` describe redistribution restrictions on its proprietary vendor executables. This project ships none of those files and does not invoke private USB protocols. Plugin updates can change the cache layout or tool contract. An unavailable backend must leave local play usable.

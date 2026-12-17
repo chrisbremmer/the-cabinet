@@ -32,7 +32,7 @@ public struct FlashPanel: View {
 
     private var validSelection: Bool {
         guard let selected else { return false }
-        return selected.valid && device.devices.contains(selected) && device.idle && !device.requiresAcknowledgment && !device.requiresAcknowledgment
+        return selected.valid && device.devices.contains(selected) && device.idle && !device.requiresAcknowledgment
     }
 
     public var body: some View {
@@ -85,15 +85,22 @@ public struct FlashPanel: View {
                             if let last = device.lastFailure, device.requiresAcknowledgment {
                                 Text("Previous failure · " + last).font(.caption).foregroundStyle(amber)
                                     .textSelection(.enabled)
-                                Button("Acknowledge failure") { device.acknowledge() }
-                                    .disabled(!device.idle)
+                                if let guidance = device.failureGuidance {
+                                    Text(guidance).fixedSize(horizontal: false, vertical: true)
+                                }
+                                HStack(spacing: 10) {
+                                    Button("Acknowledge failure") { device.acknowledge() }
+                                        .disabled(!device.idle)
+                                    Text("Dismisses this warning without retrying the operation.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                             if device.pending && !device.busy && !device.scanning {
                                 if let id = device.pendingID {
                                     Text("Reference · " + id).font(.caption.monospaced()).textSelection(.enabled)
                                 }
                                 Button("Check original status") { Task { await device.recover() } }
-                            } else if !device.busy {
+                            } else if !device.busy && !device.disabled {
                                 targetControls
                                 if let digest = verified?.sha256, digest == sha256, !device.pending, !device.requiresAcknowledgment {
                                     consent
@@ -145,7 +152,7 @@ public struct FlashPanel: View {
             checking = true
             defer { checking = false }
             if device.idle { await device.scan() }
-            guard let rom, let sha256 else { return }
+            guard !device.disabled, let rom, let sha256 else { return }
             do {
                 let candidate = try await device.inspect(url: rom, digest: sha256)
                 if !Task.isCancelled { verified = candidate }
@@ -169,10 +176,12 @@ public struct FlashPanel: View {
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await device.scan() } }
                     .disabled(!device.idle)
             }
-            if device.devices.isEmpty && !device.scanning {
-                Text("Connect and power on your Chromatic with a USB data cable and a compatible ModRetro homebrew cartridge.")
+            if device.devices.isEmpty && device.idle {
+                Text(device.requiresAcknowledgment
+                     ? "No device is selected. Refresh to check connected devices."
+                     : "Connect and power on your Chromatic with a USB data cable and a compatible ModRetro homebrew cartridge.")
                     .foregroundStyle(.secondary)
-            } else {
+            } else if !device.devices.isEmpty {
                 HStack {
                     Picker("Device", selection: $selected) {
                         Text("Choose a Chromatic…").tag(nil as TargetDevice?)

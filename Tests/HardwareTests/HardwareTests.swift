@@ -121,11 +121,40 @@ final class HardwareTests: XCTestCase {
             XCTAssertNil(device.lastWrite)
             XCTAssertTrue(device.lastFailure?.contains(mode == .failed ? "uncertain" : "did not start") == true)
             XCTAssertTrue(device.requiresAcknowledgment)
+            XCTAssertNil(device.failureGuidance)
             device.acknowledge()
             XCTAssertFalse(device.requiresAcknowledgment)
             let writes = await fake.writes
             XCTAssertEqual(writes, 1)
         }
+    }
+
+    func testIdentityFailureSurvivesLaunchWithoutReplayingOrClearingEvidence() async throws {
+        let (device, fake, rom) = try await fixture(.identityUnavailable)
+        let target = try XCTUnwrap(device.devices.first)
+        await device.write(rom, title: "Fixture", target: target, authored: true, eraseAndWrite: true)
+        let evidence = try XCTUnwrap(device.lastFailure)
+        XCTAssertTrue(evidence.contains("Cartridge contents uncertain"))
+        XCTAssertTrue(evidence.contains("user.identity_unavailable"))
+        XCTAssertTrue(evidence.contains("Reference · test-"))
+        XCTAssertFalse(device.pending)
+        XCTAssertNil(device.lastWrite)
+
+        let vault = URL(fileURLWithPath: rom.path).deletingLastPathComponent()
+        let reopened = Chromatic(vault: vault, plugin: fake)
+        XCTAssertTrue(reopened.requiresAcknowledgment)
+        XCTAssertNotNil(reopened.failureGuidance)
+        await reopened.scan()
+        let fresh = try XCTUnwrap(reopened.devices.first)
+        let checked = try await reopened.inspect(url: URL(fileURLWithPath: rom.path), digest: rom.sha256)
+        await reopened.write(checked, title: "Fixture", target: fresh, authored: true, eraseAndWrite: true)
+        XCTAssertEqual(reopened.lastFailure, evidence)
+        reopened.acknowledge()
+        XCTAssertNil(reopened.failureGuidance)
+        XCTAssertEqual(reopened.lastFailure, evidence)
+        XCTAssertNil(reopened.lastWrite)
+        let writes = await fake.writes
+        XCTAssertEqual(writes, 1)
     }
 
     func testPluginRejectedBeforeDispatch() async throws {
