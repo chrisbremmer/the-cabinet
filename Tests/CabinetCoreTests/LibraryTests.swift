@@ -290,6 +290,14 @@ final class LibraryTests: XCTestCase {
 }
 
 extension LibraryTests {
+    private func councilTrace(_ hash: String) -> [String: Any] {
+        [
+            "gameID": "moon", "sha256": hash, "emulator": "Test double", "frames": 20,
+            "captures": [["frame": 1, "rgb": hash], ["frame": 20, "rgb": hash]],
+            "inputs": [[1,""], [19,"a"]]
+        ]
+    }
+
     func testCouncilPublishRechecksEvidenceAndProtectsCurrentResults() async throws {
         try writeManifest(["rom": "dist/moon.gbc"])
         try cartridge().write(to: binary)
@@ -298,11 +306,7 @@ extension LibraryTests {
         let hash = build.sha256
         let report = scratch.appendingPathComponent("batch.json")
         let path = scratch.appendingPathComponent(hash + ".trace.json")
-        let trace: [String: Any] = [
-            "gameID": "moon", "sha256": hash, "emulator": "Test double", "frames": 20,
-            "captures": [["frame": 1, "rgb": hash], ["frame": 20, "rgb": hash]],
-            "inputs": [[1,""], [19,"a"]]
-        ]
+        let trace = councilTrace(hash)
         let evidence = try JSONSerialization.data(withJSONObject: trace)
         try evidence.write(to: path)
         func batch(_ names: [String] = ["Feel", "Depth", "Replay"], outcome: String = "finished",
@@ -357,5 +361,176 @@ extension LibraryTests {
         let redirect = scratch.appendingPathComponent("redirect")
         try files.createSymbolicLink(at: redirect, withDestinationURL: report)
         XCTAssertThrowsError(try CouncilReport.read(redirect))
+    }
+
+    func testCouncilFeedbackRequiresExactVisibleProjectAndIntactBuild() async throws {
+        try writeManifest()
+        try cartridge().write(to: binary)
+        let store = LibraryStore(root: vault)
+        let snapshot = try await store.scan(roots: [game])
+        let entry = try XCTUnwrap(snapshot.games.first)
+        let folder = try XCTUnwrap(entry.project)
+        let build = try XCTUnwrap(entry.builds.first)
+        func feedback() throws -> CouncilHistory { try CouncilReport.feedback(project: folder, root: vault) }
+        XCTAssertEqual(try feedback().selectedSHA256, build.sha256)
+
+        let copy = projects.appendingPathComponent("Copy")
+        try files.copyItem(at: game, to: copy)
+        for url in [copy, projects, dist] {
+            XCTAssertThrowsError(try CouncilReport.feedback(project: url, root: vault))
+        }
+        let prefs = vault.appendingPathComponent("preferences.json")
+        try Data(#"{"hidden":["moon"],"pinned":{}}"#.utf8).write(to: prefs)
+        XCTAssertThrowsError(try feedback())
+        try Data(#"{"hidden":[],"pinned":{"moon":"missing"}}"#.utf8).write(to: prefs)
+        XCTAssertThrowsError(try feedback())
+        try files.removeItem(at: prefs)
+
+        try writeManifest(["id": "different-game"])
+        XCTAssertThrowsError(try feedback())
+        try files.removeItem(at: manifest)
+        XCTAssertThrowsError(try feedback())
+        try files.createSymbolicLink(at: manifest, withDestinationURL: copy.appendingPathComponent("cabinet.json"))
+        XCTAssertThrowsError(try feedback())
+        try files.removeItem(at: game)
+        try files.createSymbolicLink(at: game, withDestinationURL: copy)
+        XCTAssertThrowsError(try feedback())
+        try files.removeItem(at: game)
+        try files.moveItem(at: copy, to: game)
+        XCTAssertEqual(try feedback().gameID, "moon")
+
+        _ = try await store.scan(roots: [])
+        XCTAssertThrowsError(try feedback())
+        _ = try await store.scan(roots: [game])
+        XCTAssertEqual(try feedback().selectedSHA256, build.sha256)
+        try cartridge(1).write(to: build.rom)
+        XCTAssertThrowsError(try feedback())
+    }
+
+    func testCouncilFeedbackExportExcludesOtherGamesPathsAndPlayerPreferences() async throws {
+        try writeManifest(["description": "Private project notes"])
+        try cartridge().write(to: binary)
+        let snapshot = try await LibraryStore(root: vault).scan(roots: [game])
+        let entry = try XCTUnwrap(snapshot.games.first)
+        let hash = try XCTUnwrap(entry.builds.first?.sha256)
+        let prefs = #"{"hidden":[],"pinned":{},"ranking":["moon"],"funReasons":{"moon":["Private preference"]}}"#
+        try Data(prefs.utf8).write(to: vault.appendingPathComponent("preferences.json"))
+        // Even identical bytes under another game's ID cannot supply our review.
+        let reviews = ["moon", "other-game"].map { id in
+            CouncilReview(gameID: id, sha256: hash, traceSHA256: hash, outcome: "partial",
+                          summary: "Notes for \(id)", coverage: "Opening", votes: [], experiment: nil)
+        }
+        try JSONEncoder().encode(CouncilReport(schemaVersion: 1, reviews: reviews))
+            .write(to: vault.appendingPathComponent("council.json"))
+        let feedback = try CouncilReport.feedback(project: XCTUnwrap(entry.project), root: vault)
+        XCTAssertEqual(feedback.points.map(\.review.gameID), ["moon"])
+        let output = String(decoding: try JSONEncoder().encode(feedback), as: UTF8.self)
+        XCTAssertTrue(output.contains("Notes for moon"))
+        for privateValue in ["other-game", scratch.lastPathComponent, "Private project notes", "ranking", "Private preference"] {
+            XCTAssertFalse(output.contains(privateValue))
+        }
+    }
+
+    func testCouncilHistoryFollowsScoredDigestsAcrossRebuildsAndReassessments() async throws {
+        try writeManifest(["rom": "dist/moon.gbc", "version": "dev"])
+        let store = LibraryStore(root: vault)
+        func rebuild(_ marker: UInt8) async throws -> String {
+            let rom = try cartridge(marker)
+            try rom.write(to: binary, options: .atomic)
+            _ = try await store.scan(roots: [game])
+            return rom.digest
+        }
+        func publish(_ hash: String, _ ballots: [(String, Int)], outcome: String = "finished") throws {
+            let evidence = try JSONSerialization.data(withJSONObject: councilTrace(hash))
+            try evidence.write(to: scratch.appendingPathComponent(hash + ".trace.json"))
+            let votes = ballots.map { CouncilVote(judge: $0.0, score: $0.1, reason: "Test vote", variantSHA256: nil) }
+            let experiment = CouncilExperiment(keep: "Fast restart", change: "Earlier cue", test: "Count missed jumps")
+            let review = CouncilReview(gameID: "moon", sha256: hash, traceSHA256: evidence.digest, outcome: outcome,
+                                       summary: "Test", coverage: "Synthetic", votes: votes, experiment: experiment)
+            let batch = scratch.appendingPathComponent("batch.json")
+            try JSONEncoder().encode(CouncilReport(schemaVersion: 1, reviews: [review])).write(to: batch)
+            try CouncilReport.publish(batch, root: vault)
+        }
+        func feedback() throws -> CouncilHistory {
+            try CouncilReport.feedback(project: game.resolvingSymlinksInPath(), root: vault)
+        }
+        func pin(_ hash: String) throws {
+            try JSONSerialization.data(withJSONObject: ["hidden": [], "pinned": ["moon": hash]])
+                .write(to: vault.appendingPathComponent("preferences.json"))
+        }
+
+        let first = try await rebuild(1)
+        try publish(first, [("Feel", 5), ("Depth", 6), ("Replay", 8)])
+        let unfinished = try await rebuild(2)
+        try publish(unfinished, [], outcome: "partial")
+        let partial = try feedback()
+        XCTAssertEqual(partial.status, "partial")
+        let attempt = try XCTUnwrap(partial.current)
+        XCTAssertNil(attempt.score)
+        XCTAssertNil(attempt.previousSHA256)
+        XCTAssertNil(attempt.delta)
+        XCTAssertTrue(attempt.seatChanges.isEmpty)
+
+        let latest = try await rebuild(3)
+        let pending = try feedback()
+        XCTAssertEqual(pending.selectedSHA256, latest)
+        XCTAssertEqual(pending.selectedVersion, "dev")
+        XCTAssertEqual(pending.status, "pending")
+        XCTAssertNil(pending.current)
+        XCTAssertEqual(pending.points.map(\.review.sha256), [first, unfinished])
+
+        try publish(latest, [("Replay", 7), ("Feel", 8), ("Depth", 5)], outcome: "arcade")
+        let history = try feedback()
+        XCTAssertEqual(history.status, "arcade")
+        XCTAssertEqual(history.points.map(\.version), ["dev", "dev", "dev"])
+        let point = try XCTUnwrap(history.current)
+        XCTAssertEqual(point.review.experiment?.test, "Count missed jumps")
+        XCTAssertEqual(point.score, 20.0 / 3)
+        XCTAssertEqual(point.previousSHA256, first)
+        XCTAssertEqual(point.delta, 1.0 / 3)
+        XCTAssertEqual(point.seatChanges, ["Feel": 3, "Depth": -1, "Replay": -1])
+
+        try pin(first)
+        try publish(first, [("Depth", 7), ("Replay", 8), ("Feel", 9)])
+        let reassessed = try feedback()
+        XCTAssertEqual(reassessed.points.map(\.review.sha256), [first, unfinished, latest])
+        XCTAssertEqual(reassessed.current?.score, 8)
+        XCTAssertNil(reassessed.current?.delta)
+        XCTAssertEqual(reassessed.points.last?.delta, -4.0 / 3)
+
+        try pin(unfinished)
+        try publish(unfinished, [("Feel", 7), ("Depth", 7), ("Replay", 7)])
+        let completed = try feedback()
+        XCTAssertEqual(completed.points.map(\.review.sha256), [first, latest, unfinished])
+        XCTAssertEqual(completed.current?.previousSHA256, latest)
+        XCTAssertEqual(completed.current?.delta, 1.0 / 3)
+    }
+
+    func testCouncilExperimentValidatesEachFieldAndAcceptsLegacyReports() throws {
+        let url = scratch.appendingPathComponent("batch.json")
+        let hash = try cartridge().digest
+        func read(_ experiment: [String: String]?) throws -> CouncilReview {
+            var review: [String: Any] = [
+                "gameID": "moon", "sha256": hash, "traceSHA256": hash, "outcome": "partial",
+                "summary": "Test", "coverage": "Opening", "votes": []
+            ]
+            if let experiment { review["experiment"] = experiment }
+            try JSONSerialization.data(withJSONObject: ["schemaVersion": 1, "reviews": [review]]).write(to: url)
+            let report = try CouncilReport.read(url)
+            return try XCTUnwrap(report.reviews.first)
+        }
+        XCTAssertNil(try read(nil).experiment)
+        let valid = ["keep": "Quick restart", "change": "Earlier cue", "test": String(repeating: "x", count: 320)]
+        let experiment = try XCTUnwrap(read(valid).experiment)
+        XCTAssertEqual(experiment.keep, valid["keep"])
+        XCTAssertEqual(experiment.change, valid["change"])
+        XCTAssertEqual(experiment.test, valid["test"])
+        for key in valid.keys {
+            for value: String? in [nil, "   ", "two\nlines", String(repeating: "x", count: 321)] {
+                var invalid = valid
+                invalid[key] = value
+                XCTAssertThrowsError(try read(invalid), "Expected validation for \(key)")
+            }
+        }
     }
 }

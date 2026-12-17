@@ -5,6 +5,15 @@ public struct CouncilVote: Codable, Sendable {
     public let judge: String
     public let score: Int
     public let reason: String
+    public let variantSHA256: String?
+}
+
+/// The producer proposes one experiment after the independent votes are in.
+/// Suggestions are untrusted text. They never authorize a change to a project.
+public struct CouncilExperiment: Codable, Sendable {
+    public let keep: String
+    public let change: String
+    public let test: String
 }
 
 public struct CouncilReview: Codable, Sendable {
@@ -15,6 +24,7 @@ public struct CouncilReview: Codable, Sendable {
     public let summary: String
     public let coverage: String
     public let votes: [CouncilVote]
+    public let experiment: CouncilExperiment?
 
     public var score: Double { votes.isEmpty ? 0 : Double(votes.reduce(0) { $0 + $1.score }) / Double(votes.count) }
     public var median: Int { votes.isEmpty ? 0 : votes.map(\.score).sorted()[votes.count / 2] }
@@ -27,6 +37,11 @@ public struct CouncilReview: Codable, Sendable {
         }
         try summary.checkText(480)
         try coverage.checkText(480)
+        if let experiment {
+            try experiment.keep.checkText(320)
+            try experiment.change.checkText(320)
+            try experiment.test.checkText(320)
+        }
         if outcome == "partial" {
             guard votes.isEmpty else { throw LibraryError("Unfinished playtests cannot have scores.") }
         } else {
@@ -36,6 +51,11 @@ public struct CouncilReview: Codable, Sendable {
             for vote in votes {
                 guard (1...10).contains(vote.score) else { throw LibraryError("Use scores from 1 to 10.") }
                 try vote.reason.checkText(240)
+                if let variant = vote.variantSHA256 {
+                    guard variant.matches("^[0-9a-f]{64}$"), variant != traceSHA256 else {
+                        throw LibraryError("Invalid changed-input trace identity.")
+                    }
+                }
             }
         }
     }
@@ -98,7 +118,14 @@ public struct CouncilReport: Codable, Sendable {
                 guard review.outcome != "partial" || combined[i].outcome == "partial" else {
                     throw LibraryError("A partial run cannot replace a full review.")
                 }
-                combined[i] = review
+                // Order by first scored appearance. Reassessing identical bytes
+                // should never look like progress on a different build.
+                if combined[i].outcome == "partial" && review.outcome != "partial" {
+                    combined.remove(at: i)
+                    combined.append(review)
+                } else {
+                    combined[i] = review
+                }
             } else {
                 combined.append(review)
             }
@@ -113,6 +140,29 @@ public struct CouncilReport: Codable, Sendable {
     }
 
     public static func candidates(root: URL) throws -> [Candidate] {
+        try targets(root: root).map(\.candidate)
+    }
+
+    /// Match the exact library folder. An ID supplied by a project is never
+    /// sufficient to retrieve another project's private review.
+    public static func feedback(project: URL, root: URL) throws -> CouncilHistory {
+        let folder = project.standardizedFileURL
+        let matches = try targets(root: root).filter {
+            $0.game.available && $0.game.project?.standardizedFileURL.path == folder.path
+        }
+        guard ProjectFiles.isDirectory(folder), matches.count == 1, let target = matches.first else {
+            throw LibraryError("Choose a visible, indexed game folder with a selected build.")
+        }
+        guard try Manifest.load(folder).0.id == target.game.id else {
+            throw LibraryError("Project identity changed. Refresh the library.")
+        }
+        let build = target.candidate
+        let vault = root.appendingPathComponent("ROMs").appendingPathComponent(build.sha256 + "." + build.platform)
+        guard try ROM.inspect(vault).sha256 == build.sha256 else { throw LibraryError("Vault digest changed.") }
+        return CouncilHistory(game: target.game, selectedSHA256: build.sha256, reviews: try load(root: root))
+    }
+
+    private static func targets(root: URL) throws -> [(game: Game, candidate: Candidate)] {
         struct Index: Decodable { let schemaVersion: Int; let games: [Game] }
         struct Preferences: Decodable { let hidden: Set<String>; let pinned: [String: String] }
         let decoder = JSONDecoder()
@@ -126,8 +176,8 @@ public struct CouncilReport: Codable, Sendable {
             guard !prefs.hidden.contains(game.id),
                   let build = game.builds.first(where: { prefs.pinned[game.id] == nil || $0.sha256 == prefs.pinned[game.id] }),
                   ["gb", "gbc"].contains(build.rom.pathExtension), build.sha256.matches("^[0-9a-f]{64}$") else { return nil }
-            return Candidate(gameID: game.id, title: game.title, version: build.version,
-                             sha256: build.sha256, platform: build.rom.pathExtension)
+            return (game, Candidate(gameID: game.id, title: game.title, version: build.version,
+                                    sha256: build.sha256, platform: build.rom.pathExtension))
         }
     }
 }

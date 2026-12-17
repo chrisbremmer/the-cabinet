@@ -5,15 +5,21 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 if arguments.contains("--help") {
     print("Usage: cabinet-validate [--strict] [PROJECT_OR_CABINET_JSON ...]")
     print("       cabinet-validate --council-games | --publish-council REPORT_JSON")
+    print("       cabinet-validate --project-feedback GAME_FOLDER")
     exit(0)
 }
-if arguments.first == "--council-games" || arguments.first == "--publish-council" {
+if let command = arguments.first, ["--council-games", "--publish-council", "--project-feedback"].contains(command) {
     let root = URL.applicationSupportDirectory.appendingPathComponent("The Cabinet", isDirectory: true)
     do {
         if arguments == ["--council-games"] {
             let games = try CouncilReport.candidates(root: root)
             print(String(decoding: try JSONEncoder().encode(games), as: UTF8.self))
-        } else if arguments.first == "--publish-council", arguments.count == 2 {
+        } else if command == "--project-feedback", arguments.count == 2 {
+            let feedback = try CouncilReport.feedback(project: URL(fileURLWithPath: arguments[1]), root: root)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            print(String(decoding: try encoder.encode(feedback), as: UTF8.self))
+        } else if command == "--publish-council", arguments.count == 2 {
             try CouncilReport.publish(URL(fileURLWithPath: arguments[1]).standardizedFileURL, root: root)
             print("Published council reviews locally.")
         } else {
