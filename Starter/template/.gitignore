@@ -14,6 +14,8 @@
 *.gbc
 !dist/*.gb
 !dist/*.gbc
+!dist/development/*.gb
+!dist/development/*.gbc
 build/
 .local/
 .venv/

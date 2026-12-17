@@ -25,14 +25,13 @@ def atomic(path, data):
 
 def publish(args):
     target = ROOT / "cabinet.json"
+    if (ROOT / "dist").is_symlink() or target.is_symlink():
+        raise SystemExit("Refusing a symlinked manifest or dist directory.")
     before = target.read_bytes()
+    validate(strict=True)
     manifest = json.loads(before)
     if "rom" in manifest:
         raise SystemExit("Convert the single rom property to a builds array first.")
-    if (ROOT / "dist").is_symlink() or target.is_symlink():
-        raise SystemExit("Refusing a symlinked manifest or dist directory.")
-    # Validate the current project before reading or deriving any manifest paths.
-    validate(strict=True)
     if target.read_bytes() != before or not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", manifest["id"]):
         raise SystemExit("Invalid or changing game identity.")
     with args.input.open("rb") as stream:
@@ -40,20 +39,33 @@ def publish(args):
     if len(blob) > 8 << 20:
         raise SystemExit("The input exceeds 8 MiB.")
     digest = hashlib.sha256(blob).hexdigest()
-    if args.sha256 is not None and digest != args.sha256.lower():
+    if digest != args.sha256.lower():
         raise SystemExit("The input differs from the tested SHA-256.")
     suffix = args.input.suffix.lower()
     if suffix != "." + manifest["platform"]:
         raise SystemExit("Use a .gb or .gbc extension matching the manifest platform.")
     version = args.version
-    label = "dev" if args.channel == "development" else "v" + version
-    name = f"dist/{manifest['id']}-{label}{suffix}"
+    previous = manifest.get("builds", [])
+    name = f"dist/{manifest['id']}-v{version}{suffix}"
+    if args.channel == "development":
+        # Use two slots below the scanner's loose-ROM directory. Only the
+        # manifest rename makes a new development artifact visible.
+        slots = [f"dist/development/{manifest['id']}-{letter}{suffix}" for letter in "ab"]
+        active = [old for old in previous if old["rom"].lower() in slots]
+        if len(active) > 1 or any(old.get("channel") != "development" for old in active):
+            raise SystemExit("Only one rolling development slot may be declared.")
+        if (ROOT / "dist/development").is_symlink():
+            raise SystemExit("Refusing a symbolic link.")
+        if active and active[0]["rom"].lower() == slots[0]:
+            name = slots[1]
+        else:
+            name = slots[0]
+        previous = [old for old in previous if old not in active]
     new = dict(rom=name, version=version, channel=args.channel, tests=args.tests, sha256=digest)
     if args.commit:
         new["commit"] = args.commit
     if args.save_compatibility:
         new["saveCompatibility"] = args.save_compatibility
-    previous = manifest.get("builds", [])
     path = ROOT / name
     if path.is_symlink():
         raise SystemExit("Refusing a symbolic link.")
@@ -69,14 +81,16 @@ def publish(args):
     # Optional files have already passed strict validation in the source project.
     with tempfile.TemporaryDirectory(prefix="cabinet-stage-") as temp:
         candidate = Path(temp) / name
-        candidate.parent.mkdir()
+        candidate.parent.mkdir(parents=True)
         candidate.write_bytes(blob)
         (Path(temp) / "cabinet.json").write_bytes(encoded)
         validate(Path(temp))
     if target.read_bytes() != before:
         raise SystemExit("Metadata changed during validation. Review it before publishing.")
-    path.parent.mkdir(exist_ok=True)
+    path.parent.mkdir(exist_ok=True, parents=True)
     atomic(path, blob)
+    if target.read_bytes() != before:
+        raise SystemExit("Metadata changed during publication. The previous manifest was preserved.")
     atomic(target, encoded)
     print(f"Published {name} locally. SHA-256 {digest}")
 
@@ -87,7 +101,7 @@ if __name__ == "__main__":
     parser.add_argument("--version", required=True)
     parser.add_argument("--channel", choices=["development", "prerelease", "stable"], default="development")
     parser.add_argument("--tests", required=True, help="Concise factual record of checks already performed")
-    parser.add_argument("--sha256", help="Reject a changed file after tests")
+    parser.add_argument("--sha256", required=True, help="SHA-256 of the exact tested file")
     parser.add_argument("--commit", help="Git revision of the tested source")
     parser.add_argument("--save-compatibility", help="Game-specific save format identifier")
     args = parser.parse_args()

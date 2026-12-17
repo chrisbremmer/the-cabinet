@@ -36,6 +36,8 @@ class StarterTests(unittest.TestCase):
         self.source.write_bytes(fixture())
 
     def publish(self, *arguments, ok=True):
+        if "--sha256" not in arguments:
+            arguments += ("--sha256", hashlib.sha256(self.source.read_bytes()).hexdigest())
         command = [sys.executable, "tools/publish.py", "candidate.gbc", "--version",
                    "1.0.0", "--tests", "Synthetic validator fixture", *arguments]
         result = subprocess.run(command, cwd=self.folder, capture_output=True, text=True)
@@ -54,7 +56,7 @@ class StarterTests(unittest.TestCase):
         digest = hashlib.sha256(fixture()).hexdigest()
         self.publish("--sha256", "", ok=False)
         self.publish("--sha256", digest)
-        target = self.folder / "dist/moon-dev.gbc"
+        target = self.folder / json.loads(self.manifest.read_bytes())["builds"][0]["rom"]
         self.assertEqual(target.read_bytes(), fixture())
         self.source.write_bytes(fixture(1))
         self.publish("--sha256", digest, ok=False)
@@ -70,6 +72,33 @@ class StarterTests(unittest.TestCase):
         self.publish("--channel", "stable", ok=False)
         self.assertEqual((self.folder / "dist/moon-v1.0.0.gbc").read_bytes(), fixture(1))
         self.assertEqual(json.loads(self.manifest.read_bytes()), manifest)
+
+    def test_interrupted_development_publish_preserves_last_good_build(self):
+        self.publish()
+        old = self.manifest.read_bytes()
+        first = self.folder / json.loads(old)["builds"][0]["rom"]
+        self.source.write_bytes(fixture(1))
+        self.publish()
+        second = self.folder / json.loads(self.manifest.read_bytes())["builds"][0]["rom"]
+        self.assertNotEqual(first, second)
+        # Recreate a crash after the new file landed but before manifest rename.
+        self.manifest.write_bytes(old)
+        self.assertEqual(first.read_bytes(), fixture())
+        self.assertEqual(second.read_bytes(), fixture(1))
+        subprocess.run([sys.executable, "tools/check.py", "--strict"], cwd=self.folder, check=True)
+        self.publish()
+        self.source.write_bytes(fixture(2))
+        self.publish()
+        builds = json.loads(self.manifest.read_bytes())["builds"]
+        self.assertEqual(len(builds), 1)
+        self.assertEqual((self.folder / builds[0]["rom"]).read_bytes(), fixture(2))
+        self.assertEqual(second.read_bytes(), fixture(1))
+
+    def test_rejects_redirected_development_directory(self):
+        (self.folder / "dist").mkdir(exist_ok=True)
+        (self.folder / "dist/development").symlink_to(self.folder / "src")
+        self.publish(ok=False)
+        self.assertFalse(list((self.folder / "src").glob("*.gbc")))
 
 
 if __name__ == "__main__":
