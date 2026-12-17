@@ -43,7 +43,7 @@ extern "C" {
 #define PRINT_ERROR(...) fprintf(stderr, __VA_ARGS__)
 #define CHECK_MSG(x, ...)                       \
   if (!(x)) {                                   \
-    PRINT_ERROR("%s:%d: ", __FILE__, __LINE__); \
+    PRINT_ERROR("binjgb:%d: ", __LINE__);       \
     PRINT_ERROR(__VA_ARGS__);                   \
     goto error;                                 \
   }
