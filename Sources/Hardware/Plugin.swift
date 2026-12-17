@@ -138,6 +138,16 @@ actor InstalledPlugin: Plugin {
 
     init(vault: URL) { self.vault = vault }
 
+    static func launchEnvironment(vault: URL) -> [String: String] {
+        let files = FileManager.default
+        // macOS keeps system identity tools such as ioreg in /usr/sbin.
+        // Prefer system binaries and never inherit the host's shell or runtime hooks.
+        return ["HOME": files.homeDirectoryForCurrentUser.path,
+                "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin",
+                "TMPDIR": files.temporaryDirectory.path,
+                "GB_STUDIO_WORKSPACE_ROOT": vault.path]
+    }
+
     func call(_ call: PluginCall) throws -> Data {
         if session?.running != true {
             switch call {
@@ -199,8 +209,7 @@ private final class Stdio {
         process.executableURL = URL(fileURLWithPath: node)
         process.arguments = ["./scripts/start-mcp.mjs"]
         process.currentDirectoryURL = root
-        process.environment = ["HOME": home.path, "PATH": "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin",
-                               "TMPDIR": files.temporaryDirectory.path, "GB_STUDIO_WORKSPACE_ROOT": vault.path]
+        process.environment = InstalledPlugin.launchEnvironment(vault: vault)
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

@@ -4,6 +4,27 @@ import CryptoKit
 
 @MainActor
 final class HardwareTests: XCTestCase {
+    func testPluginFindsMacSystemToolsWithoutInheritingShellEnvironment() throws {
+        let vault = FileManager.default.temporaryDirectory.appendingPathComponent("Example Vault")
+        let environment = InstalledPlugin.launchEnvironment(vault: vault)
+        XCTAssertEqual(Set(environment.keys), ["HOME", "PATH", "TMPDIR", "GB_STUDIO_WORKSPACE_ROOT"])
+        XCTAssertEqual(environment["GB_STUDIO_WORKSPACE_ROOT"], vault.path)
+
+        // Resolve names only. Never run a system profiler or collect identifiers.
+        let lookup = Process()
+        lookup.executableURL = URL(fileURLWithPath: "/usr/bin/which")
+        lookup.arguments = ["ioreg", "system_profiler"]
+        lookup.environment = environment
+        let output = Pipe()
+        lookup.standardOutput = output
+        try lookup.run()
+        lookup.waitUntilExit()
+        let paths = try output.fileHandleForReading.readToEnd() ?? Data()
+        XCTAssertEqual(lookup.terminationStatus, 0)
+        XCTAssertEqual(String(decoding: paths, as: UTF8.self).split(separator: "\n"),
+                       ["/usr/sbin/ioreg", "/usr/sbin/system_profiler"])
+    }
+
     private func fixture(_ mode: SimulatedPlugin.Mode = .success) async throws -> (Chromatic, SimulatedPlugin, Inspection) {
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try FileManager.default.removeItem(at: root) }
