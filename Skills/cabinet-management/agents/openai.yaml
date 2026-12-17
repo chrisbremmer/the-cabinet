@@ -1,0 +1,3 @@
+interface:
+  display_name: "Cabinet Management"
+  short_description: "Audit game manifests, builds and art for The Cabinet"
