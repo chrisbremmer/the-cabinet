@@ -23,7 +23,7 @@ public actor LibraryStore {
         guard files.fileExists(atPath: indexURL.path) else { return [:] }
         let data = try LocalFile(indexURL, maxBytes: 64 << 20).data
         let decoder = JSONDecoder()
-        // Before version 1, exports were plain arrays. Never downgrade a newer index.
+        // Migrate unversioned array imports. Never downgrade a newer index.
         let records: [Game]
         if let array = try? decoder.decode([Game].self, from: data) {
             records = array
@@ -51,6 +51,7 @@ public actor LibraryStore {
         }
         if entries != catalog {
             let data = try JSONEncoder().encode(Index(schemaVersion: 1, games: games))
+            guard data.count <= 64 << 20 else { throw LibraryError("Library index exceeds the 64 MiB limit.") }
             try data.write(to: indexURL, options: .atomic)
             catalog = entries
         }
@@ -98,7 +99,7 @@ public actor LibraryStore {
         do {
             let file = try ProjectFiles.resolve(path, in: project, extensions: document
                 ? ProjectFiles.documentExtensions : ProjectFiles.imageExtensions)
-            let asset = try LocalFile(file, maxBytes: document ? 2 << 20 : 16 << 20)
+            let asset = try ProjectFiles.asset(file, document: document)
             updated = max(updated, asset.modified)
             return try store(asset.data, digest: asset.data.digest, filename: file.lastPathComponent)
         } catch {
@@ -200,7 +201,10 @@ public actor LibraryStore {
         // Keep ordinary release artifacts separate from historical GB Studio milestones.
         // A declared digest failure must never fall back to an unpinned read of that path.
         var folders = ["dist"]
-        if files.fileExists(atPath: project.appendingPathComponent("game/project.gbsproj").path) { folders.append("game/build") }
+        if ProjectFiles.isDirectory(project.appendingPathComponent("game")),
+           files.fileExists(atPath: project.appendingPathComponent("game/project.gbsproj").path) {
+            folders.append("game/build")
+        }
         for folder in folders {
             var extras: [Build] = []
             for source in roms(in: project.appendingPathComponent(folder)).prefix(128) {

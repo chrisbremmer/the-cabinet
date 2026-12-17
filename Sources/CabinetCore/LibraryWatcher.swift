@@ -5,8 +5,35 @@ import Foundation
 /// so a dropped or coalesced notification cannot be mistaken for an exact file delta.
 public final class LibraryWatcher {
     private final class Observer {
+        let roots: [String]
         let callback: @Sendable () -> Void
-        init(_ callback: @escaping @Sendable () -> Void) { self.callback = callback }
+        let fileTypes = Set(ProjectFiles.romExtensions + ProjectFiles.documentExtensions
+                            + ProjectFiles.imageExtensions + ["gbsproj"])
+
+        init(_ roots: [String], callback: @escaping @Sendable () -> Void) {
+            self.roots = roots
+            self.callback = callback
+        }
+
+        func affectsLibrary(_ path: String, flags: FSEventStreamEventFlags) -> Bool {
+            let rescan = kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged
+                | kFSEventStreamEventFlagKernelDropped | kFSEventStreamEventFlagUserDropped
+            if flags & FSEventStreamEventFlags(rescan) != 0 { return true }
+            // macOS reports physical names for these two system aliases.
+            let name = path.hasPrefix("/private/tmp/") || path.hasPrefix("/private/var/")
+                ? String(path.dropFirst("/private".count)) : path
+            guard let root = roots.first(where: { name == $0 || name.hasPrefix($0 + "/") }) else {
+                return true
+            }
+            let relative = name.dropFirst(root.count).split(separator: "/")
+            if relative.contains(where: { $0.hasPrefix(".") || $0 == "node_modules" || $0 == "vendor" }) {
+                return false
+            }
+            if flags & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir) != 0 {
+                return true
+            }
+            return relative.last == "cabinet.json" || fileTypes.contains((name as NSString).pathExtension.lowercased())
+        }
     }
 
     private let stream: FSEventStreamRef?
@@ -14,7 +41,8 @@ public final class LibraryWatcher {
     private var timer: DispatchSourceTimer?
 
     public init(roots: [URL], onChange: @escaping @Sendable () -> Void) {
-        let observer = Observer(onChange)
+        let paths = roots.filter(\.isFileURL).map { $0.standardizedFileURL.resolvingSymlinksInPath().path }
+        let observer = Observer(paths, callback: onChange)
         var context = FSEventStreamContext(
             version: 0, info: Unmanaged.passUnretained(observer).toOpaque(),
             retain: { pointer in
@@ -23,11 +51,15 @@ public final class LibraryWatcher {
             },
             release: { pointer in Unmanaged<Observer>.fromOpaque(pointer!).release() },
             copyDescription: nil)
-        let paths = roots.filter(\.isFileURL).map { $0.standardizedFileURL.resolvingSymlinksInPath().path }
-        let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagWatchRoot)
-        let callback: FSEventStreamCallback = { _, info, _, _, _, _ in
+        let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagFileEvents)
+        let callback: FSEventStreamCallback = { _, info, count, eventPaths, eventFlags, _ in
             guard let info else { return }
-            Unmanaged<Observer>.fromOpaque(info).takeUnretainedValue().callback()
+            let observer = Unmanaged<Observer>.fromOpaque(info).takeUnretainedValue()
+            let names = eventPaths.assumingMemoryBound(to: UnsafePointer<CChar>.self)
+            for i in 0..<count where observer.affectsLibrary(String(cString: names[i]), flags: eventFlags[i]) {
+                observer.callback()
+                return
+            }
         }
         let candidate = withExtendedLifetime(observer) {
             paths.isEmpty ? nil : FSEventStreamCreate(nil, callback, &context, paths as CFArray,

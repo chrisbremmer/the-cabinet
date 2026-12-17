@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chrisbremmer/the-cabinet/main/schema/cabinet.schema.json",
+  "title": "The Cabinet game manifest v1",
+  "type": "object",
+  "required": ["schemaVersion", "id", "title", "platform"],
+  "additionalProperties": false,
+  "not": { "required": ["rom", "builds"] },
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "platform": { "enum": ["gb", "gbc"] },
+    "status": { "enum": ["development", "released", "archived"], "default": "development" },
+    "version": { "$ref": "#/$defs/label" },
+    "genre": { "$ref": "#/$defs/list" },
+    "tags": { "$ref": "#/$defs/list" },
+    "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "supportedHardware": { "$ref": "#/$defs/list" },
+    "controls": { "$ref": "#/$defs/list" },
+    "instructions": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "repository": { "type": "string", "pattern": "^https://github[.]com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$" },
+    "saveCompatibility": { "$ref": "#/$defs/label" },
+    "cover": { "$ref": "#/$defs/image" },
+    "hero": { "$ref": "#/$defs/image" },
+    "screenshots": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/image" } },
+    "changelog": { "$ref": "#/$defs/document" },
+    "documents": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/document" } },
+    "rom": { "$ref": "#/$defs/rom" },
+    "builds": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/build" } },
+    "extensions": { "type": "object", "description": "Namespaced publisher data, ignored by The Cabinet." }
+  },
+  "$defs": {
+    "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "list": { "type": "array", "maxItems": 32, "items": { "type": "string", "minLength": 1, "maxLength": 300 } },
+    "path": {
+      "type": "string", "maxLength": 512,
+      "pattern": "^(?![.])(?!.*[\\\\:~\\u0000-\\u001f])(?!.*[/][.])[^/]+(?:/[^/]+)*$"
+    },
+    "rom": { "$ref": "#/$defs/path", "pattern": "[.][gG][bB][cC]?$" },
+    "image": { "$ref": "#/$defs/path", "pattern": "[.]([pP][nN][gG]|[jJ][pP][eE]?[gG]|[gG][iI][fF]|[wW][eE][bB][pP])$" },
+    "document": { "$ref": "#/$defs/path", "pattern": "[.]([mM][dD]|[tT][xX][tT])$" },
+    "build": {
+      "type": "object",
+      "required": ["rom"],
+      "additionalProperties": false,
+      "properties": {
+        "rom": { "$ref": "#/$defs/rom" },
+        "version": { "$ref": "#/$defs/label" },
+        "channel": { "enum": ["development", "prerelease", "stable"], "default": "development" },
+        "commit": { "type": "string", "pattern": "^[a-fA-F0-9]{7,40}$" },
+        "tests": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+        "saveCompatibility": { "$ref": "#/$defs/label" }
+      }
+    }
+  }
+}

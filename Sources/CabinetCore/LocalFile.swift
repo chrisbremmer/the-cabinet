@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import ImageIO
 
 // Foundation shortens /private/tmp and /private/var after resolving symlinks.
 // Expand these system aliases for Darwin's no-follow checks, never project links.
@@ -14,7 +15,7 @@ private extension URL {
 }
 
 /// Bound reads even if a build is being published in place. Never follow a link in
-/// any component, traverse into a package, wait on a FIFO or map mutable file pages.
+/// any component, wait on a FIFO or map mutable file pages.
 struct LocalFile {
     let data: Data
     let modified: Date
@@ -69,6 +70,27 @@ enum ProjectFiles {
             if isLink(target) { throw LibraryError("Symbolic links are not permitted in \(path).") }
         }
         return url
+    }
+
+    static func asset(_ url: URL, document: Bool) throws -> LocalFile {
+        let file = try LocalFile(url, maxBytes: document ? 2 << 20 : 16 << 20)
+        if document {
+            guard !file.data.contains(0), String(data: file.data, encoding: .utf8) != nil else {
+                throw LibraryError("Expected a UTF-8 text document.")
+            }
+        } else {
+            guard let image = CGImageSourceCreateWithData(file.data as CFData, nil),
+                  let type = CGImageSourceGetType(image) as String?,
+                  ["public.png", "public.jpeg", "com.compuserve.gif", "org.webmproject.webp"].contains(type),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any],
+                  let width = properties[kCGImagePropertyPixelWidth] as? Int,
+                  let height = properties[kCGImagePropertyPixelHeight] as? Int,
+                  (1...8192).contains(width), (1...8192).contains(height),
+                  width * height <= 32_000_000 else {
+                throw LibraryError("Use a PNG, JPEG, GIF or WebP image up to 8192 pixels per side and 32 megapixels.")
+            }
+        }
+        return file
     }
 
     static func isLink(_ url: URL) -> Bool {

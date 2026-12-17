@@ -48,7 +48,6 @@ public struct ROM: Sendable {
         case 0, 8, 9: mapper = "ROM"
         case 1...3: mapper = "MBC1"
         case 5, 6: mapper = "MBC2"
-        case 0x0b...0x0d: mapper = "MMM01"
         case 0x0f...0x13: mapper = "MBC3"
         case 0x19...0x1b: mapper = "MBC5"
         case 0x1c...0x1e: mapper = "MBC5 + Rumble"

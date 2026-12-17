@@ -146,7 +146,7 @@ public enum ManifestValidator {
             let source = project.appendingPathComponent(path)
             if strict || FileManager.default.fileExists(atPath: source.path) {
                 let document = ProjectFiles.documentExtensions.contains(source.pathExtension.lowercased())
-                _ = try LocalFile(source, maxBytes: document ? 2 << 20 : 16 << 20)
+                _ = try ProjectFiles.asset(source, document: document)
             }
         }
         for artifact in manifest.artifacts {
