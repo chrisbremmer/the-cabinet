@@ -8,7 +8,7 @@ final class LibraryUITests: XCTestCase {
     func testBrowsingAndDurablePlayerPreferences() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let model = Library(root: root)
+        let model = Library(root: root, usbEnabled: false)
         let folder = root.appendingPathComponent("Games/Alpha")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data(#"{"schemaVersion":1,"title":"Alpha","platform":"gb","id":"alpha","genre":["Racing"]}"#.utf8)
@@ -33,7 +33,7 @@ final class LibraryUITests: XCTestCase {
         model.flash(game)
         XCTAssertNil(model.playing)
         XCTAssertNil(model.panel)
-        let next = Library(root: root)
+        let next = Library(root: root, usbEnabled: false)
         XCTAssertEqual(next.prefs.hidden, [game.id])
         XCTAssertEqual(next.prefs.favorites, [game.id])
         XCTAssertEqual(next.prefs.collections["Top"], [game.id])
@@ -42,7 +42,7 @@ final class LibraryUITests: XCTestCase {
     func testSelectionIsBoundToReviewedDigest() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let model = Library(root: root)
+        let model = Library(root: root, usbEnabled: false)
         var game = Game(id: "sample", title: "Sample")
         game.builds = ["a","b"].map { Build(rom: root, version: $0, channel: "manual",
             sha256: String(repeating: $0, count: 64), mapper: "ROM", date: Date(), size: 32768) }
@@ -67,6 +67,47 @@ final class LibraryUITests: XCTestCase {
         XCTAssertFalse(asset.eligible)
     }
 
+    func testUSBDisabledLaunch() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = Library(root: root, usbEnabled: false)
+        model.prefs.roots = []
+        model.start()
+        for _ in 0..<100 where !model.ready { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertTrue(model.ready)
+        XCTAssertFalse(model.usb.inFlight)
+        XCTAssertEqual(model.usb.statusLabel, "USB disabled")
+    }
+
+    func testPublicReleaseImport() async throws {
+        guard let path = ProcessInfo.processInfo.environment["CABINET_RELEASE_PROJECT"] else {
+            throw XCTSkip("Provide a trusted public project with a previous GitHub ROM release")
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = Library(root: root, usbEnabled: false)
+        model.catalog = try await model.store.scan(roots: [URL(fileURLWithPath: path)])
+        let game = try XCTUnwrap(model.visible.first)
+        let repo = try XCTUnwrap(game.repository)
+        XCTAssertFalse(model.enabled(game))
+        model.check(game)
+        func settle() async throws {
+            for _ in 0..<600 where !model.checking.isEmpty { try await Task.sleep(for: .milliseconds(75)) }
+            XCTAssertNil(model.releaseError[repo])
+            XCTAssertTrue(model.checking.isEmpty)
+        }
+        try await settle()
+        let older = try XCTUnwrap(model.releases[repo]?.last)
+        let asset = try XCTUnwrap(older.assets.first(where: \.eligible))
+        model.download(asset, of: older, game: game)
+        try await settle()
+        let item = try XCTUnwrap(model.visible.first.flatMap(model.selection))
+        XCTAssertEqual(item.build.sha256, asset.hash)
+        XCTAssertEqual(try ROM.inspect(item.build.rom).sha256, asset.hash)
+        XCTAssertNil(model.panel)
+        XCTAssertNil(model.playing)
+    }
+
     /// Optional opt-in visual run. No hardware monitor, project mutations or production preferences.
     func testRenderLocalLibrary() async throws {
         let env = ProcessInfo.processInfo.environment
@@ -76,7 +117,7 @@ final class LibraryUITests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         _ = NSApplication.shared
-        let model = Library(root: root)
+        let model = Library(root: root, usbEnabled: false)
         if let covers = env["CABINET_COVERS"] {
             try FileManager.default.copyItem(at: URL(fileURLWithPath: covers), to: root.appendingPathComponent("Covers"))
         }
