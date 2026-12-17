@@ -71,6 +71,12 @@ private final class GitHub: NSObject, URLSessionTaskDelegate {
 }
 
 extension Library {
+    func availableRelease(_ game: Game) -> String? {
+        guard let repository = game.repository, let latest = releases[repository]?.first(where: { !$0.prerelease }) else { return nil }
+        let known = Set(game.builds.map(\.sha256))
+        return latest.assets.contains { $0.eligible && !known.contains($0.hash ?? "") } ? latest.tag_name : nil
+    }
+
     func enabled(_ game: Game) -> Bool {
         guard let repo = game.repository else { return false }
         return prefs.releaseChecks.contains(repo)

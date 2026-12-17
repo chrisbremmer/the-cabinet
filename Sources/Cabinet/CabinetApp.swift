@@ -7,9 +7,14 @@ import CabinetCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var library: Library?
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if library?.usb.busy == true {
-            NSSound.beep()
-            return .terminateCancel
+        if library?.usb.inFlight == true {
+            Task { @MainActor in
+                while library?.usb.inFlight == true {
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
         }
         return .terminateNow
     }
@@ -19,7 +24,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 @main struct CabinetApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var library = Library()
+    @State private var library = Library(usbEnabled: !CommandLine.arguments.contains("--no-usb"))
+
+    private func size(_ width: CGFloat, _ height: CGFloat) {
+        guard let window = NSApp.mainWindow, !window.styleMask.contains(.fullScreen) else { return }
+        window.setContentSize(NSSize(width: width, height: height))
+        window.center()
+    }
     var body: some Scene {
         Window("The Cabinet", id: "main") {
             CabinetWindow().environment(library)
@@ -33,6 +44,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1220, height: 790)
         .commands {
+            CommandGroup(after: .sidebar) {
+                Button("Standard Window Size") { size(1220, 790) }
+                    .keyboardShortcut("1", modifiers: [.command, .option])
+                    .disabled(library.panel != nil)
+                Button("Compact Window Size") { size(940, 650) }
+                    .keyboardShortcut("2", modifiers: [.command, .option])
+                    .disabled(library.panel != nil)
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Import ROM…") { library.picker() }.keyboardShortcut("o")
                     .disabled(library.playing != nil || library.panel != nil)
@@ -170,7 +189,7 @@ struct Sidebar: View {
                 .padding(.horizontal, 12).frame(height: 37).contentShape(Rectangle())
                 .foregroundStyle(active ? Color.honey : Color.ink.opacity(0.79))
                 .background(active ? Color.honey.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-        }
+        }.accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
@@ -187,7 +206,7 @@ struct DeviceBadge: View {
                         Circle().fill(device.connected ? Color.fresh : device.statusLabel == "No Chromatic" ? .muted : .honey)
                             .frame(width: 6, height: 6)
                         Text(device.statusLabel == "No Chromatic" ? "Disconnected" : device.statusLabel)
-                            .font(.system(size: 11)).foregroundStyle(Color.muted).lineLimit(1)
+                            .font(.system(size: 11)).foregroundStyle(Color.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 0)

@@ -5,7 +5,6 @@ struct Browse: View {
     @Environment(Library.self) var model
     @FocusState private var searching: Bool
     @State private var showFilters = false
-    @State private var sizing = false
     var body: some View {
         @Bindable var library = model
         let games = model.visible
@@ -77,7 +76,10 @@ struct Browse: View {
                 empty
             } else {
                 GeometryReader { geo in
-                    let count = max(1, Int((geo.size.width - 44) / (model.prefs.width + 20)))
+                    let usable = geo.size.width - 44
+                    let columns = max(1, Int(usable / (model.prefs.width + 20)))
+                    // Let a short first shelf fill the window without stretching a lone cover.
+                    let count = min(columns, max(games.count, Int(ceil(usable / (model.prefs.width * 1.62 + 20)))))
                     ScrollView {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20),
                                                  count: model.prefs.list ? 1 : count),
@@ -189,7 +191,7 @@ struct GameCard: View {
                             Spacer()
                             Status(game: game)
                             Text(game.updated, format: .dateTime.month(.abbreviated).day().year())
-                                .foregroundStyle(Color.muted).frame(width: 106)
+                                .foregroundStyle(Color.muted).frame(width: 106).help("Last library update")
                         }.contentShape(Rectangle())
                     }
                     heart

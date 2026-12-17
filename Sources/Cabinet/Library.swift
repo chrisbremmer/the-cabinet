@@ -92,10 +92,10 @@ enum Panel: Identifiable {
     private var pendingRefresh = false
     private var started = false
 
-    init(root: URL = Library.standard) {
+    init(root: URL = Library.standard, usbEnabled: Bool = true) {
         self.root = root
         store = LibraryStore(root: root)
-        usb = Chromatic(vault: root.appendingPathComponent("ROMs"))
+        usb = Chromatic(vault: root.appendingPathComponent("ROMs"), enabled: usbEnabled)
         prefs = LibraryPreferences()
         if FileManager.default.fileExists(atPath: preferencesURL.path) {
             do { prefs = try JSONDecoder().decode(LibraryPreferences.self, from: Data(contentsOf: preferencesURL)) }

@@ -1,5 +1,6 @@
 import SwiftUI
 import CabinetCore
+import Hardware
 
 struct Detail: View {
     @Environment(Library.self) private var model
@@ -52,6 +53,14 @@ struct Detail: View {
                                 HStack(spacing: 10) { actions }
                                 VStack(alignment: .leading, spacing: 9) { actions }
                             }.disabled(build == nil)
+                            if build != nil { ConnectionHint(device: model.usb) }
+                            if let latest = model.availableRelease(game) {
+                                Button("Available on GitHub · " + latest) { model.panel = .releases(game) }
+                                    .foregroundStyle(Color.honey)
+                            }
+                            if game.project != nil && !game.available {
+                                Text("Project unavailable · Local copy playable offline").foregroundStyle(Color.muted)
+                            }
                             if let date = model.prefs.played[game.id] {
                                 Text("Last played here " + date.formatted(.relative(presentation: .named))).foregroundStyle(Color.muted)
                             }
@@ -105,10 +114,10 @@ struct Detail: View {
                         Text(build?.label ?? "Select version").lineLimit(1).fontWeight(.semibold)
                         Image(systemName: "chevron.down").font(.caption)
                     }.foregroundStyle(Color.honey)
-                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 138, alignment: .leading).help("Select version")
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Select version")
                 if let build {
                     Text(build.channel.capitalized + "  ·  " + build.sizeLabel).foregroundStyle(Color.muted)
+                    if game.builds.count > 1 { Text(build.sha256.prefix(8)).font(.micro).foregroundStyle(Color.muted) }
                     Button {
                         model.prefs.pinned[game.id] = model.prefs.pinned[game.id] == build.id ? nil : build.id
                     } label: { Glyph(model.prefs.pinned[game.id] == build.id ? "pin.fill" : "pin", "Pin or unpin this version at launch") }
@@ -121,6 +130,8 @@ struct Detail: View {
         let shots = self.shots
         if !game.instructions.isNilOrEmpty { Text(game.instructions ?? "").font(.system(size: 14)).lineSpacing(4) }
         if !game.controls.isEmpty {
+            Text("Default keys    ↑ ↓ ← →   Move      Z   A      X   B      Return   Start      Space   Select")
+                .font(.micro).foregroundStyle(Color.honey)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 295), spacing: 22, alignment: .leading)], alignment: .leading, spacing: 10) {
                 ForEach(Array(game.controls.enumerated()), id: \.offset) { _, line in
                     let parts = line.components(separatedBy: "   ")
@@ -199,7 +210,7 @@ struct Detail: View {
                         }
                         Button("Reveal ROM") { NSWorkspace.shared.activateFileViewerSelecting([item.rom]) }
                     }
-                    Text("\(item.sizeLabel)  ·  \(item.mapper)  ·  \(item.date.formatted())  ·  Validated at import")
+                    Text("\(item.sizeLabel)  ·  \(item.mapper)  ·  File dated \(item.date.formatted())  ·  Validated at import")
                     Text("SHA-256   " + item.sha256).font(.micro).textSelection(.enabled)
                     if let commit = item.commit { Text("Source   " + commit).font(.micro).textSelection(.enabled) }
                     if let tests = item.tests { Text("Project report — " + tests).foregroundStyle(Color.muted) }
@@ -212,6 +223,16 @@ struct Detail: View {
     func read(_ url: URL) {
         do { model.panel = .notes(url.lastPathComponent, try String(contentsOf: url, encoding: .utf8)) }
         catch { model.error = error.localizedDescription }
+    }
+}
+
+private struct ConnectionHint: View {
+    @ObservedObject var device: Chromatic
+    var body: some View {
+        Text(device.connected ? device.statusLabel + " · Review the target and save loss before writing." :
+                device.statusLabel == "No Chromatic" ? "Connect by USB to flash. Local play is available offline." :
+                device.statusLabel + " · Open Chromatic for details.")
+            .font(.system(size: 12)).foregroundStyle(Color.muted)
     }
 }
 
