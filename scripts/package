@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+swift build -c release -Xcc "-fmacro-prefix-map=$PWD=." -Xswiftc -gnone
+out="$(mktemp -d "$PWD/.build/package.XXXXXX")"
+app="$out/The Cabinet.app"
+resources="$app/Contents/Resources"
+bin="$app/Contents/MacOS"
+icons="$out/Cabinet.iconset"
+mkdir -p "$resources" "$bin" "$icons"
+cp Assets/Info.plist "$app/Contents"
+plutil -lint "$app/Contents/Info.plist"
+cp Sources/CBinjGB/LICENSE.txt "$resources/binjgb-LICENSE.txt"
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" Assets/Icon.png --out "$icons/icon_${size}x${size}.png" >/dev/null
+  sips -z "$((size*2))" "$((size*2))" Assets/Icon.png --out "$icons/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil --convert icns "$icons" -o "$resources/Cabinet.icns"
+for program in Cabinet cabinet-validate; do
+  cp ".build/release/$program" "$bin/$program"
+  strip -S "$bin/$program"
+  if LC_ALL=C grep -aqF '/Users/' "$bin/$program"; then
+    echo "Unexpected user path in $program, refusing to package" >&2
+    exit 1
+  fi
+  codesign --force --sign - --timestamp=none "$bin/$program"
+done
+codesign --force --sign - --timestamp=none "$app"
+codesign --verify --strict --deep --verbose "$app"
+ditto -c -k --norsrc --keepParent "$app" "$out/The-Cabinet-macOS-$(uname -m).zip"
+shasum -a 256 "$out"/*.zip
+printf '%s\n' "$app"
