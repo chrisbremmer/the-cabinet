@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import unicodedata
 from replay import check_route, read_file
 
 
@@ -55,9 +56,20 @@ def collect(root):
                 require(type(vote["score"]) is int and 1 <= vote["score"] <= 10, "Score outside 1–10")
                 votes.append(dict(judge=seat, score=vote["score"], reason=vote["reason"], variantSHA256=alternate))
             require(len({v["reason"] for v in votes}) == 3, "Duplicated reasons")
-        reviews.append(dict(gameID=game_id, sha256=digest, traceSHA256=sha256(trace).hexdigest(),
-                            outcome=item["outcome"], summary=item["summary"], coverage=item["coverage"],
-                            votes=votes))
+        review = dict(gameID=game_id, sha256=digest, traceSHA256=sha256(trace).hexdigest(),
+                      outcome=item["outcome"], summary=item["summary"], coverage=item["coverage"],
+                      votes=votes)
+        # Older runs can still be checked from their unchanged original notes.
+        if "experiment" in item:
+            plan = item["experiment"]
+            require(isinstance(plan, dict) and set(plan) == {"keep", "change", "test"},
+                    "Specify what to keep, change and test")
+            for text in plan.values():
+                require(isinstance(text, str) and text.strip() and len(text) <= 320
+                        and not any(unicodedata.category(c) in {"Cc", "Cf", "Zl", "Zp"} for c in text),
+                        "Use a single line of up to 320 characters per design note")
+            review["experiment"] = plan
+        reviews.append(review)
     require(reviews, "Empty batch")
     return dict(schemaVersion=1, reviews=reviews)
 

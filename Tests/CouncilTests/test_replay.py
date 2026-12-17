@@ -47,6 +47,21 @@ class ReproductionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Reproduction failed"):
             collect(self.root)
 
+    def test_feedback_attaches_to_the_build_without_changing_votes(self):
+        path = self.root/"reviews"/"notes.json"
+        notes = json.loads(path.read_text())
+        baseline = collect(self.root)["reviews"][0]
+        plan = dict(keep="Fast retry", change="Signal the gate", test="Compare two routes")
+        notes["moon"]["experiment"] = plan
+        path.write_text(json.dumps(notes))
+        self.assertEqual(collect(self.root)["reviews"], [dict(baseline, experiment=plan)])
+        for bad in (None, {}, dict(plan, score=10), dict(plan, keep=" "), dict(plan, change="x"*321),
+                    dict(plan, test="two\nlines"), dict(plan, test=5)):
+            notes["moon"]["experiment"] = bad
+            path.write_text(json.dumps(notes))
+            with self.assertRaises(ValueError):
+                collect(self.root)
+
     def test_route_bounds(self):
         check_route(self.route)
         for bad in (dict(snapshots=[2,8]), dict(inputs=[[10,"save"]]), dict(inputs=[[1_000_001,"a"]]),

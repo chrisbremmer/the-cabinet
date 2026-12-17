@@ -17,6 +17,7 @@ target/
 *.sqlite-wal
 *.sqlite-shm
 .local/
+__pycache__/
 
 artifacts/
 *.app/
