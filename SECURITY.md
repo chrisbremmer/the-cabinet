@@ -1,0 +1,11 @@
+# Security and privacy
+
+Use trusted original homebrew. Validation is an integrity check. It cannot establish ownership or make arbitrary native parsers safe. The app is a local, unsandboxed macOS executable. The emulator is an in-process C library. The plugin runs with the current account’s permissions. Protect the Mac account, game folders and local runtime installations.
+
+- Manifests are bounded, typed data. Relative asset paths are checked for traversal, symlinks, hidden components and file type. The scanner opens bounded regular files, checks for concurrent modifications, verifies ROM length, logo and both checksums, and uses SHA-256 for identity. It does not invoke project code or Git hooks. Only use the build helpers in repositories you trust.
+- Private data lives in **Library/Application Support/The Cabinet** under the current account. It includes the index, watched paths, ROMs, covers, notes, play history, device journal, manual backups and emulator data. It is local plaintext. Include it in a protected local backup. Screenshots and ZIPs of this directory can disclose private information. The system also stores window and input preferences.
+- The game repository supplies portable metadata. The app has no analytics or update agent. GitHub requests use an ephemeral session with no credentials, public HTTPS repository paths and bounded downloads. Optional launch checks reveal the enabled repository names to GitHub. Opening external links uses the browser. No network endpoint exposes USB actions.
+- Untrusted metadata never names a program to run. USB requests go through the installed plugin, with a restricted environment and the local ROM vault as the workspace. An app-level file lock complements vendor reservations. Preserve every unresolved attempt and recover it by original ID. See [hardware](HARDWARE.md). A missing or corrupt journal must never be worked around by deletion.
+- The application has no native Codex chat access. Keep personal paths, project inventories, credentials, game bytes, saves and device records out of public reports. Never share raw diagnostic logs without redaction.
+
+Report security issues privately to the repository owner. Include the affected revision and a synthetic reproduction without personal files. Avoid public disclosure of sensitive details.
